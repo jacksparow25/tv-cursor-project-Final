@@ -1,0 +1,84 @@
+package com.tvcursor
+
+import android.content.Context
+import android.graphics.Color
+import android.view.KeyEvent
+
+object Prefs {
+    const val MODE_SMART = 0
+    const val MODE_GESTURE = 1
+    const val MODE_DIRECT = 2
+
+    val modeNames = listOf(
+        "Smart (direct click, then tap)",
+        "Tap gesture only",
+        "Direct click only"
+    )
+
+    val modeTitles = listOf("Smart", "Tap gesture only", "Direct click only")
+    val modeInfo = listOf(
+        "Tries a direct click first, then a tap. Best for most apps.",
+        "Always sends a screen tap where the cursor is.",
+        "Only clicks the item under the cursor. No tap."
+    )
+
+    const val SPEED_MIN = 0.25f
+    const val SPEED_MAX = 8f
+    const val SPEED_STEP = 0.25f
+
+    val sizeNames = listOf("Small", "Medium", "Large", "Extra large")
+    val sizeDp = listOf(28, 36, 48, 64)
+
+    val hideNames = listOf("3 sec", "6 sec", "15 sec", "Never")
+    val hideMs = listOf(3000L, 6000L, 15000L, 0L)
+
+    val styleNames = listOf("Arrow", "Dot", "Ring", "Cross", "Hand")
+    val colorNames = listOf("White", "Yellow", "Green", "Cyan", "Red", "Black")
+    val colors = listOf(
+        Color.WHITE, Color.parseColor("#FFD84D"), Color.parseColor("#3DDC84"),
+        Color.parseColor("#00E5FF"), Color.parseColor("#FF5C5C"), Color.BLACK
+    )
+
+    val marginNames = listOf("None", "Small", "Medium", "Large")
+    val marginDp = listOf(0, 16, 32, 64)
+
+    private fun sp(c: Context) = c.getSharedPreferences("tvcursor", Context.MODE_PRIVATE)
+
+    fun toggleKey(c: Context): Int = sp(c).getInt("toggle_key", KeyEvent.KEYCODE_INFO)
+    fun setToggleKey(c: Context, key: Int) = sp(c).edit().putInt("toggle_key", key).apply()
+
+    fun clickMode(c: Context): Int = sp(c).getInt("click_mode", MODE_SMART)
+    fun setClickMode(c: Context, mode: Int) = sp(c).edit().putInt("click_mode", mode).apply()
+
+    fun speed(c: Context): Float = sp(c).getFloat("speed", 1f).coerceIn(SPEED_MIN, SPEED_MAX)
+    fun setSpeed(c: Context, v: Float) =
+        sp(c).edit().putFloat("speed", v.coerceIn(SPEED_MIN, SPEED_MAX)).apply()
+    fun speedLabel(v: Float): String = (Math.round(v * 100) / 100.0).toString() + "x"
+
+    fun sizeIndex(c: Context): Int = sp(c).getInt("size_idx", 1).coerceIn(0, sizeDp.size - 1)
+    fun setSizeIndex(c: Context, i: Int) = sp(c).edit().putInt("size_idx", i).apply()
+
+    fun hideIndex(c: Context): Int = sp(c).getInt("hide_idx", 1).coerceIn(0, hideMs.size - 1)
+    fun setHideIndex(c: Context, i: Int) = sp(c).edit().putInt("hide_idx", i).apply()
+
+    fun styleIndex(c: Context): Int = sp(c).getInt("style_idx", 0).coerceIn(0, styleNames.size - 1)
+    fun setStyleIndex(c: Context, i: Int) = sp(c).edit().putInt("style_idx", i).apply()
+
+    fun colorIndex(c: Context): Int = sp(c).getInt("color_idx", 0).coerceIn(0, colors.size - 1)
+    fun setColorIndex(c: Context, i: Int) = sp(c).edit().putInt("color_idx", i).apply()
+
+    fun marginIndex(c: Context): Int = sp(c).getInt("margin_idx", 0).coerceIn(0, marginDp.size - 1)
+    fun setMarginIndex(c: Context, i: Int) = sp(c).edit().putInt("margin_idx", i).apply()
+
+    fun edgeKeys(c: Context): Boolean = sp(c).getBoolean("edge_keys", true)
+    fun setEdgeKeys(c: Context, on: Boolean) = sp(c).edit().putBoolean("edge_keys", on).apply()
+
+    fun edgeScroll(c: Context): Boolean = sp(c).getBoolean("edge_scroll", true)
+    fun setEdgeScroll(c: Context, on: Boolean) = sp(c).edit().putBoolean("edge_scroll", on).apply()
+
+    fun accel(c: Context): Boolean = sp(c).getBoolean("accel", true)
+    fun setAccel(c: Context, on: Boolean) = sp(c).edit().putBoolean("accel", on).apply()
+
+    fun autoUpdate(c: Context): Boolean = sp(c).getBoolean("auto_update", true)
+    fun setAutoUpdate(c: Context, on: Boolean) = sp(c).edit().putBoolean("auto_update", on).apply()
+}

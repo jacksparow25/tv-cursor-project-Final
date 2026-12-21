@@ -1,0 +1,301 @@
+package com.tvcursor
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import java.util.Locale
+
+class SettingsActivity : Activity() {
+
+    private val presets = floatArrayOf(0.5f, 1f, 2f, 4f)
+
+    private lateinit var speedVal: TextView
+    private lateinit var speedChips: Ui.Chips
+    private lateinit var preview: FrameLayout
+    private val modeRows = ArrayList<LinearLayout>()
+
+    private lateinit var updater: Updater
+    private lateinit var updMsg: TextView
+    private lateinit var updBar: ProgressBar
+    private lateinit var updCheckBtn: Button
+    private lateinit var updInstallBtn: Button
+    private lateinit var updWebBtn: Button
+    private var found: Updater.Info? = null
+    private var downloading = false
+    private var installReady = false
+    private var releaseUrl = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        updater = Updater(this)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        val pad = Ui.dp(this, 28)
+        root.setPadding(pad, pad, pad, pad)
+
+        root.addView(Ui.label(this, "Settings", 30f, Ui.TEXT, true))
+        root.addView(Ui.label(this, "Changes save by themselves.", 14f, Ui.SUB))
+
+        // ----- cursor speed -----
+        val speedCard = Ui.card(this)
+        speedCard.addView(Ui.label(this, "Cursor speed", 18f, Ui.TEXT, true))
+        speedVal = Ui.label(this, "", 34f, Ui.ACCENT, true)
+        speedCard.addView(speedVal)
+        speedCard.addView(Ui.label(this, "Too slow? Raise it. It works right away.", 13f, Ui.SUB))
+        speedChips = Ui.Chips(
+            this, listOf("Slow 0.5x", "Normal 1x", "Fast 2x", "Turbo 4x"), -1
+        ) { i -> setSpeed(presets[i]) }
+        speedCard.addView(speedChips.row, Ui.lp(this, 12))
+        speedCard.addView(
+            Ui.stepper(
+                this, "Fine adjust",
+                { setSpeed(Prefs.speed(this) - Prefs.SPEED_STEP) },
+                { setSpeed(Prefs.speed(this) + Prefs.SPEED_STEP) }
+            ),
+            Ui.lp(this, 10)
+        )
+        root.addView(speedCard, Ui.lp(this, 18))
+
+        // ----- click mode -----
+        val modeCard = Ui.card(this)
+        modeCard.addView(Ui.label(this, "Click mode", 18f, Ui.TEXT, true))
+        modeCard.addView(Ui.label(this, "What happens when you press OK.", 13f, Ui.SUB))
+        for (i in Prefs.modeTitles.indices) {
+            val row = Ui.option(this, Prefs.modeTitles[i], Prefs.modeInfo[i], false) {
+                Prefs.setClickMode(this, i)
+                showModes()
+            }
+            modeRows.add(row)
+            modeCard.addView(row, Ui.lp(this, 10))
+        }
+        root.addView(modeCard, Ui.lp(this, 16))
+
+        // ----- cursor look and behaviour -----
+        val curCard = Ui.card(this)
+        curCard.addView(Ui.label(this, "Cursor", 18f, Ui.TEXT, true))
+        preview = FrameLayout(this)
+        preview.background = Ui.shape(this, Ui.ITEM, 12, 0, 0)
+        curCard.addView(preview, Ui.lp(this, 10).also { it.height = Ui.dp(this, 90) })
+        curCard.addView(Ui.label(this, "Style", 13f, Ui.SUB), Ui.lp(this, 12))
+        val styleChips = Ui.Chips(this, Prefs.styleNames, Prefs.styleIndex(this)) { i ->
+            Prefs.setStyleIndex(this, i)
+            showPreview()
+        }
+        curCard.addView(styleChips.row, Ui.lp(this, 6))
+        curCard.addView(Ui.label(this, "Color", 13f, Ui.SUB), Ui.lp(this, 14))
+        val colorChips = Ui.Chips(this, Prefs.colorNames, Prefs.colorIndex(this), 12f) { i ->
+            Prefs.setColorIndex(this, i)
+            showPreview()
+        }
+        curCard.addView(colorChips.row, Ui.lp(this, 6))
+        curCard.addView(Ui.label(this, "Size (applies next time you show the cursor)", 13f, Ui.SUB), Ui.lp(this, 14))
+        val sizeChips = Ui.Chips(this, Prefs.sizeNames, Prefs.sizeIndex(this)) { i ->
+            Prefs.setSizeIndex(this, i)
+        }
+        curCard.addView(sizeChips.row, Ui.lp(this, 6))
+        curCard.addView(Ui.label(this, "Hide cursor after", 13f, Ui.SUB), Ui.lp(this, 14))
+        val hideChips = Ui.Chips(this, Prefs.hideNames, Prefs.hideIndex(this)) { i ->
+            Prefs.setHideIndex(this, i)
+        }
+        curCard.addView(hideChips.row, Ui.lp(this, 6))
+        curCard.addView(Ui.label(this, "Screen edge margin (raise it if the cursor hides at the edge)", 13f, Ui.SUB), Ui.lp(this, 14))
+        val marginChips = Ui.Chips(this, Prefs.marginNames, Prefs.marginIndex(this)) { i ->
+            Prefs.setMarginIndex(this, i)
+        }
+        curCard.addView(marginChips.row, Ui.lp(this, 6))
+        curCard.addView(
+            Ui.toggle(
+                this, "Smooth acceleration",
+                "Cursor speeds up while you hold an arrow key.", Prefs.accel(this)
+            ) { on -> Prefs.setAccel(this, on) },
+            Ui.lp(this, 14)
+        )
+        curCard.addView(
+            Ui.toggle(
+                this, "Scroll at screen edge",
+                "Keep pushing at the edge and the page scrolls.", Prefs.edgeScroll(this)
+            ) { on -> Prefs.setEdgeScroll(this, on) },
+            Ui.lp(this, 10)
+        )
+        curCard.addView(
+            Ui.toggle(
+                this, "Edge scroll uses arrow keys",
+                "Best for TV apps. Turn off to scroll by swiping instead.", Prefs.edgeKeys(this)
+            ) { on -> Prefs.setEdgeKeys(this, on) },
+            Ui.lp(this, 10)
+        )
+        root.addView(curCard, Ui.lp(this, 16))
+
+        // ----- updates -----
+        val updCard = Ui.card(this)
+        updCard.addView(Ui.label(this, "Updates", 18f, Ui.TEXT, true))
+        updCard.addView(
+            Ui.label(
+                this,
+                "Installed: " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.BUILD_NUM + ")",
+                14f, Ui.SUB
+            )
+        )
+        updMsg = Ui.label(this, "Tap Check for updates.", 15f, Ui.TEXT)
+        updCard.addView(updMsg, Ui.lp(this, 10))
+        updBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        updBar.max = 100
+        updBar.progressTintList = ColorStateList.valueOf(Ui.ACCENT)
+        updBar.visibility = View.GONE
+        updCard.addView(updBar, Ui.lp(this, 8))
+        updCheckBtn = Ui.button(this, "Check for updates", true) { onCheckTap() }
+        updCard.addView(updCheckBtn, Ui.lp(this, 12))
+        updInstallBtn = Ui.button(this, "Download and install", true) { onInstallTap() }
+        updInstallBtn.visibility = View.GONE
+        updCard.addView(updInstallBtn, Ui.lp(this, 8))
+        updWebBtn = Ui.button(this, "Open in browser", false) { updater.openWeb(releaseUrl) }
+        updWebBtn.visibility = View.GONE
+        updCard.addView(updWebBtn, Ui.lp(this, 8))
+        updCard.addView(
+            Ui.toggle(
+                this, "Check when the app opens",
+                "Shows a message on the main screen if a new version is out.",
+                Prefs.autoUpdate(this)
+            ) { on -> Prefs.setAutoUpdate(this, on) },
+            Ui.lp(this, 14)
+        )
+        root.addView(updCard, Ui.lp(this, 16))
+
+        Ui.page(this, root)
+        showSpeed()
+        showModes()
+        showPreview()
+    }
+
+    override fun onDestroy() {
+        if (downloading) updater.cancel()
+        super.onDestroy()
+    }
+
+    // ---------- speed and click mode ----------
+
+    private fun setSpeed(v: Float) {
+        Prefs.setSpeed(this, v)
+        showSpeed()
+    }
+
+    private fun showSpeed() {
+        val v = Prefs.speed(this)
+        speedVal.text = Prefs.speedLabel(v)
+        speedChips.select(presets.indexOfFirst { it == v })
+    }
+
+    private fun showPreview() {
+        preview.removeAllViews()
+        val px = Ui.dp(this, 56)
+        val v = CursorView(this, px, Prefs.styleIndex(this), Prefs.colors[Prefs.colorIndex(this)])
+        val p = FrameLayout.LayoutParams(px, px)
+        p.gravity = Gravity.CENTER
+        preview.addView(v, p)
+    }
+
+    private fun showModes() {
+        val cur = Prefs.clickMode(this)
+        for (i in modeRows.indices) Ui.styleOption(modeRows[i], i == cur)
+    }
+
+    // ---------- updates ----------
+
+    private fun onCheckTap() {
+        if (downloading) {
+            updater.cancel()
+            return
+        }
+        doCheck()
+    }
+
+    private fun doCheck() {
+        found = null
+        installReady = false
+        updMsg.text = "Checking..."
+        updCheckBtn.isEnabled = false
+        updInstallBtn.visibility = View.GONE
+        updWebBtn.visibility = View.GONE
+        updBar.visibility = View.GONE
+        updater.check { info, err ->
+            updCheckBtn.isEnabled = true
+            if (err != null) {
+                updMsg.text = err
+                updCheckBtn.text = "Retry"
+                if (updater.repo.isNotEmpty()) {
+                    releaseUrl = updater.releasesPage()
+                    updWebBtn.visibility = View.VISIBLE
+                }
+            } else if (info == null) {
+                updCheckBtn.text = "Check for updates"
+                updMsg.text = "You have the latest version."
+            } else {
+                updCheckBtn.text = "Check for updates"
+                found = info
+                releaseUrl = info.page
+                updMsg.text = "Update available: " + info.tag + " (" + Updater.mb(info.size) + ")"
+                updInstallBtn.text = "Download and install"
+                updInstallBtn.visibility = View.VISIBLE
+                updInstallBtn.requestFocus()
+            }
+        }
+    }
+
+    private fun onInstallTap() {
+        val info = found ?: return
+        if (installReady) {
+            val e = updater.install()
+            if (e != null) updMsg.text = e
+            return
+        }
+        startDownload(info)
+    }
+
+    private fun startDownload(info: Updater.Info) {
+        downloading = true
+        updInstallBtn.visibility = View.GONE
+        updWebBtn.visibility = View.GONE
+        updBar.progress = 0
+        updBar.visibility = View.VISIBLE
+        updCheckBtn.text = "Cancel"
+        updMsg.text = "Starting..."
+        updater.download(
+            info,
+            { got, total, sp ->
+                val pct = if (total > 0) (got * 100 / total).toInt() else 0
+                updBar.progress = pct
+                updMsg.text = Updater.mb(got) +
+                    (if (total > 0) " of " + Updater.mb(total) + " - " + pct + "%" else "") +
+                    " - " + String.format(Locale.US, "%.2f", sp / 1048576.0) + " MB/s"
+            },
+            { file, err ->
+                downloading = false
+                updCheckBtn.text = "Check for updates"
+                if (file == null) {
+                    updBar.visibility = View.GONE
+                    updMsg.text = err ?: "Download failed."
+                    updInstallBtn.text = "Download again"
+                    updInstallBtn.visibility = View.VISIBLE
+                    updInstallBtn.requestFocus()
+                    updWebBtn.visibility = View.VISIBLE
+                } else {
+                    installReady = true
+                    updBar.progress = 100
+                    updMsg.text = "Downloaded. If the installer does not open, tap Install now."
+                    updInstallBtn.text = "Install now"
+                    updInstallBtn.visibility = View.VISIBLE
+                    updInstallBtn.requestFocus()
+                    val e = updater.install()
+                    if (e != null) updMsg.text = e
+                }
+            }
+        )
+    }
+}
