@@ -1,4 +1,4 @@
-name: Build TV Cursor APK
+name: Build TV control APK
 on:
   push:
     branches: [main, master]
@@ -19,16 +19,23 @@ jobs:
           gradle-version: "8.7"
       - name: Restore signing key
         run: |
-          if [ ! -f app/tvcursor.keystore ]; then base64 -d app/tvcursor.keystore.b64 > app/tvcursor.keystore; fi
+          if [ ! -f app/tvcontrol.keystore ]; then base64 -d app/tvcontrol.keystore.b64 > app/tvcontrol.keystore; fi
+      - name: Build shortcut template
+        run: |
+          mkdir -p /tmp/stub app/src/main/assets
+          unzip -q -o stub-project.zip -d /tmp/stub
+          (cd /tmp/stub && gradle assembleRelease --no-daemon --stacktrace)
+          cp /tmp/stub/app/build/outputs/apk/release/app-release-unsigned.apk app/src/main/assets/stub-template.apk
+          cp /tmp/stub/signing/stub.key /tmp/stub/signing/stub.crt app/src/main/assets/
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: tv-cursor-apk
+          name: tv-control-apk
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: TV Cursor build ${{ github.run_number }}
+          name: TV control build ${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
