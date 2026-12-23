@@ -3,7 +3,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -11,6 +10,10 @@
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
+
+    <queries>
+        <package android:name="com.tvcursor" />
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -21,7 +24,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -33,26 +37,39 @@
         </activity>
 
         <activity
-            android:name=".SettingsActivity"
-            android:exported="false" />
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="TV control"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
 
         <provider
             android:name=".ApkProvider"
             android:authorities="${applicationId}.apk"
             android:exported="false"
             android:grantUriPermissions="true" />
-
         <service
-            android:name=".CursorService"
+            android:name="com.tvcontrol.FocusBox"
+            android:label="TV selection box"
             android:exported="true"
-            android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
             <meta-data
                 android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_config" />
+                android:resource="@xml/focus_box" />
         </service>
     </application>
 </manifest>

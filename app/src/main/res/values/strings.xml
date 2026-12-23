@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TV Cursor</string>
-    <string name="service_desc">Shows a mouse cursor you move with the remote arrow keys. OK clicks. Used only to move the cursor and send taps and scrolls.</string>
+    <string name="app_name">TV control</string>
 </resources>

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TVCursor"
+rootProject.name = "TVControl"
 include(":app")
