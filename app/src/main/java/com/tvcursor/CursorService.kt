@@ -34,6 +34,10 @@ class CursorService : AccessibilityService() {
     private var density = 1f
     private var sizePx = 0
     private var centerDownAt = 0L
+    private var centerPressed = false
+    private var centerHandled = false
+    private var scrollMode = false
+    private var scrollKey = 0
 
     private var kUp = false
     private var kDown = false
@@ -55,6 +59,20 @@ class CursorService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val hideRunnable = Runnable { cursorView?.visibility = View.INVISIBLE }
+
+    // Fires while OK is still held, so the cursor changes without waiting for the release.
+    private val holdRunnable = Runnable {
+        if (active && centerPressed && !centerHandled) holdOk()
+    }
+
+    // Repeats the scroll while an arrow is held in scroll mode.
+    private val scrollRunnable = object : Runnable {
+        override fun run() {
+            if (!active || !scrollMode || scrollKey == 0) return
+            scrollStep(scrollKey)
+            handler.postDelayed(this, 450)
+        }
+    }
 
     // Keeps the cursor moving while an arrow key is held, even if the remote sends no repeat events.
     private val moveRunnable = object : Runnable {
@@ -146,10 +164,20 @@ class CursorService : AccessibilityService() {
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 if (down) {
-                    if (event.repeatCount == 0) centerDownAt = event.eventTime
-                } else {
-                    val held = event.eventTime - centerDownAt
-                    if (held >= 600) longPress() else click()
+                    if (event.repeatCount == 0) {
+                        centerDownAt = event.eventTime
+                        centerPressed = true
+                        centerHandled = false
+                        handler.postDelayed(holdRunnable, 600)
+                    }
+                } else if (centerPressed) {
+                    centerPressed = false
+                    handler.removeCallbacks(holdRunnable)
+                    if (!centerHandled) {
+                        if (event.eventTime - centerDownAt >= 600) holdOk()
+                        else if (scrollMode) changeScrollMode(false)
+                        else click()
+                    }
                 }
                 return true
             }
@@ -177,10 +205,20 @@ class CursorService : AccessibilityService() {
     private fun dpadKey(code: Int, down: Boolean, repeat: Int): Boolean {
         if (!down) {
             if (passKeys.remove(code)) return false
+            if (code == scrollKey) stopScrolling()
             dpad(code, false, 0)
             return true
         }
         if (code in passKeys) return false
+        if (scrollMode) {
+            if (repeat == 0) {
+                stopScrolling()
+                scrollKey = code
+                scrollStep(code)
+                handler.postDelayed(scrollRunnable, 450)
+            }
+            return true
+        }
         if (Prefs.edgeScroll(this) && Prefs.edgeKeys(this) && atEdge(code)) {
             passKeys.add(code)
             when (code) {
@@ -226,6 +264,47 @@ class CursorService : AccessibilityService() {
     private fun stopMoving() {
         moving = false
         handler.removeCallbacks(moveRunnable)
+    }
+
+    private fun holdOk() {
+        centerHandled = true
+        if (scrollMode) {
+            changeScrollMode(false)
+            longPress()
+        } else {
+            changeScrollMode(true)
+        }
+    }
+
+    private fun changeScrollMode(on: Boolean) {
+        scrollMode = on
+        stopScrolling()
+        stopMoving()
+        kUp = false
+        kDown = false
+        kLeft = false
+        kRight = false
+        cursorView?.scrollMode = on
+        touchCursor()
+    }
+
+    private fun stopScrolling() {
+        scrollKey = 0
+        handler.removeCallbacks(scrollRunnable)
+    }
+
+    private fun scrollStep(code: Int) {
+        touchCursor()
+        // A crash in a delayed task would switch the service off.
+        try {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> edgeScroll(0f, 1f)
+                KeyEvent.KEYCODE_DPAD_DOWN -> edgeScroll(0f, -1f)
+                KeyEvent.KEYCODE_DPAD_LEFT -> edgeScroll(1f, 0f)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> edgeScroll(-1f, 0f)
+            }
+        } catch (e: Exception) {
+        }
     }
 
     // At the screen edge while still pushing that way: scroll the page.
@@ -361,6 +440,10 @@ class CursorService : AccessibilityService() {
         active = false
         stopMoving()
         passKeys.clear()
+        stopScrolling()
+        handler.removeCallbacks(holdRunnable)
+        scrollMode = false
+        centerPressed = false
         kUp = false
         kDown = false
         kLeft = false
@@ -396,7 +479,7 @@ class CursorService : AccessibilityService() {
         cursorView?.visibility = View.VISIBLE
         handler.removeCallbacks(hideRunnable)
         val hideAfter = Prefs.hideMs[Prefs.hideIndex(this)]
-        if (hideAfter > 0) handler.postDelayed(hideRunnable, hideAfter)
+        if (hideAfter > 0 && !scrollMode) handler.postDelayed(hideRunnable, hideAfter)
     }
 
     private fun move(dx: Float, dy: Float, repeat: Int) {

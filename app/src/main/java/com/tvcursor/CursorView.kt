@@ -53,8 +53,35 @@ class CursorView(
     }
     private val path = Path()
 
+    var scrollMode = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    // Round badge with four arrows, in the user's cursor colour.
+    private fun drawScroll(canvas: Canvas, s: Float) {
+        val c = s * 0.5f
+        canvas.drawCircle(c, c, s * 0.44f, fill)
+        val mark = Paint(stroke).apply { strokeWidth = s * 0.06f }
+        canvas.drawCircle(c, c, s * 0.44f, mark)
+        canvas.drawCircle(c, c, s * 0.04f, mark)
+        val arrow = Path()
+        arrow.moveTo(s * 0.39f, s * 0.29f)
+        arrow.lineTo(c, s * 0.18f)
+        arrow.lineTo(s * 0.61f, s * 0.29f)
+        for (i in 0..3) {
+            canvas.drawPath(arrow, mark)
+            canvas.rotate(90f, c, c)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val s = size.toFloat()
+        if (scrollMode) {
+            drawScroll(canvas, s)
+            return
+        }
         when (style) {
             1 -> {
                 canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.26f, fill)

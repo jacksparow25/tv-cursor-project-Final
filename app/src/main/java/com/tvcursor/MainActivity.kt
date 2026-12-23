@@ -82,7 +82,7 @@ class MainActivity : Activity() {
                 this,
                 "1. Turn TV Cursor ON in Accessibility.\n" +
                     "2. Press the toggle key anywhere to show or hide the cursor.\n" +
-                    "3. Arrow keys move it. OK clicks. Hold OK for long press.\n" +
+                    "3. Arrow keys move it. OK clicks. Hold OK for scroll mode: arrows scroll, OK exits, hold again for long press.\n" +
                     "4. RED / GREEN scroll up / down. YELLOW / BLUE scroll left / right.\n\n" +
                     "Cursor too slow? Raise the speed in Settings.\n" +
                     "If clicks do nothing, change the click mode in Settings.",
