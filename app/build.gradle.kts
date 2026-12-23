@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.tvcontrol"
+    namespace = "com.tvcursor"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.tvcontrol"
+        applicationId = "com.tvcursor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "2.7"
+        versionCode = 11
+        versionName = "2.9"
         // filled in by the GitHub Actions build; used by the in-app updater
         buildConfigField("String", "UPDATE_REPO", "\"" + (System.getenv("GITHUB_REPOSITORY") ?: "") + "\"")
         buildConfigField("int", "BUILD_NUM", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
@@ -23,20 +23,20 @@ android {
     }
 
     // Fixed signing key: every build is signed the same way, so new versions
-    // install over the old one and keep your settings. Never change this key.
-    val keystoreFile = file("tvcontrol.keystore")
+    // install over the old one and keep your settings.
+    val keystoreFile = file("tvcursor.keystore")
     if (keystoreFile.exists()) {
         signingConfigs {
-            create("tvcontrol") {
+            create("tvcursor") {
                 storeFile = keystoreFile
                 storePassword = "android"
-                keyAlias = "tvcontrol"
+                keyAlias = "tvcursor"
                 keyPassword = "android"
             }
         }
         buildTypes {
             getByName("debug") {
-                signingConfig = signingConfigs.getByName("tvcontrol")
+                signingConfig = signingConfigs.getByName("tvcursor")
             }
         }
     }
@@ -53,8 +53,4 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-}
-
-dependencies {
-    implementation("com.android.tools.build:apksig:8.2.1")
 }
