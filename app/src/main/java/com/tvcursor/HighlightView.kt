@@ -18,7 +18,7 @@ class HighlightView(context: Context) : View(context) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(0, 229, 255)
         style = Paint.Style.STROKE
-        strokeWidth = 3f * density
+        strokeWidth = 5f * density
     }
 
     override fun onDraw(canvas: Canvas) {

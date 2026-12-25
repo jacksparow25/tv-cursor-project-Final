@@ -57,8 +57,21 @@ class CursorService : AccessibilityService() {
     private var lastTouch = 0L
     private val passKeys = HashSet<Int>()
 
+    private var boxView: HighlightView? = null
+    private var boxLp: WindowManager.LayoutParams? = null
+    private var selectedNode: AccessibilityNodeInfo? = null
+    private var boxPending = false
+    private val boxRunnable = Runnable {
+        boxPending = false
+        try {
+            updateBox()
+        } catch (e: Exception) {
+            hideBox()
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
-    private val hideRunnable = Runnable { cursorView?.visibility = View.INVISIBLE }
+    private val hideRunnable = Runnable { deactivate() }
 
     // Fires while OK is still held, so the cursor changes without waiting for the release.
     private val holdRunnable = Runnable {
@@ -117,17 +130,27 @@ class CursorService : AccessibilityService() {
         sizePx = (36 * density).toInt()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_SELECTED -> selectedNode = event.source
+            AccessibilityEvent.TYPE_VIEW_FOCUSED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> selectedNode = null
+        }
+        requestBox()
+    }
 
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
         deactivate()
+        removeBox()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         deactivate()
+        removeBox()
         super.onDestroy()
     }
 
@@ -405,8 +428,12 @@ class CursorService : AccessibilityService() {
         maxY = screenH - 1f - mg - (box[3] - hotY) * sizePx
         active = true
         if (cursorView == null) {
-            cx = screenW / 2f
-            cy = screenH / 2f
+            if (cx == 0f && cy == 0f) {
+                cx = screenW / 2f
+                cy = screenH / 2f
+            }
+            cx = cx.coerceIn(minX, maxX)
+            cy = cy.coerceIn(minY, maxY)
             val view = CursorView(this, sizePx, styleIdx, Prefs.colors[Prefs.colorIndex(this)])
             val params = WindowManager.LayoutParams(
                 sizePx,
@@ -434,6 +461,7 @@ class CursorService : AccessibilityService() {
             }
         }
         touchCursor()
+        hideBox()
     }
 
     private fun deactivate() {
@@ -458,6 +486,79 @@ class CursorService : AccessibilityService() {
         }
         cursorView = null
         added = false
+        requestBox()
+    }
+
+    // ---------- selection box ----------
+
+    // Not restarted while one is waiting, so the box keeps following a moving cursor.
+    private fun requestBox() {
+        if (boxPending) return
+        boxPending = true
+        handler.postDelayed(boxRunnable, 80)
+    }
+
+    private fun updateBox() {
+        // only in D-pad mode: the cursor itself shows the place while it is on
+        if (!Prefs.selectBox(this) || active) {
+            hideBox()
+            return
+        }
+        val root = rootInActiveWindow
+        val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: selectedNode?.takeIf { it.refresh() }
+        val r = Rect()
+        if (node != null && node.isVisibleToUser) node.getBoundsInScreen(r)
+        updateScreenSize()
+        // a box around nearly the whole screen says nothing about what is selected
+        val whole = r.width() > screenW * 0.9f && r.height() > screenH * 0.8f
+        if (r.isEmpty || whole) hideBox() else showBox(r)
+    }
+
+    private fun showBox(r: Rect) {
+        val pad = (4 * density).toInt()
+        val old = boxView
+        val view = old ?: HighlightView(this)
+        val p = boxLp ?: WindowManager.LayoutParams(
+            0,
+            0,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).also { it.gravity = Gravity.TOP or Gravity.START }
+        p.x = r.left - pad
+        p.y = r.top - pad
+        p.width = r.width() + 2 * pad
+        p.height = r.height() + 2 * pad
+        if (old == null) {
+            wm.addView(view, p)
+            boxView = view
+            boxLp = p
+        } else {
+            wm.updateViewLayout(view, p)
+        }
+        view.visibility = View.VISIBLE
+    }
+
+    private fun hideBox() {
+        boxView?.visibility = View.INVISIBLE
+    }
+
+    private fun removeBox() {
+        handler.removeCallbacks(boxRunnable)
+        boxPending = false
+        boxView?.let {
+            try {
+                wm.removeView(it)
+            } catch (e: Exception) {
+            }
+        }
+        boxView = null
+        boxLp = null
+        selectedNode = null
     }
 
     private fun place() {

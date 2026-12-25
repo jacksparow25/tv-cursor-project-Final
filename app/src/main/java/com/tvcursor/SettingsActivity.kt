@@ -44,6 +44,17 @@ class SettingsActivity : Activity() {
         root.addView(Ui.label(this, "Changes save by themselves.", 14f, Ui.SUB))
 
         // ----- cursor speed -----
+        val boxCard = Ui.card(this)
+        boxCard.addView(Ui.label(this, "Selection box", 18f, Ui.TEXT, true))
+        boxCard.addView(
+            Ui.toggle(
+                this, "Show selection box",
+                "When the cursor is hidden, outlines what the remote has selected.", Prefs.selectBox(this)
+            ) { on -> Prefs.setSelectBox(this, on) },
+            Ui.lp(this, 10)
+        )
+        root.addView(boxCard, Ui.lp(this, 18))
+
         val speedCard = Ui.card(this)
         speedCard.addView(Ui.label(this, "Cursor speed", 18f, Ui.TEXT, true))
         speedVal = Ui.label(this, "", 34f, Ui.ACCENT, true)

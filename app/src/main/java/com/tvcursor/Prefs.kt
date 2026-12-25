@@ -79,6 +79,9 @@ object Prefs {
     fun accel(c: Context): Boolean = sp(c).getBoolean("accel", true)
     fun setAccel(c: Context, on: Boolean) = sp(c).edit().putBoolean("accel", on).apply()
 
+    fun selectBox(c: Context): Boolean = sp(c).getBoolean("select_box", false)
+    fun setSelectBox(c: Context, on: Boolean) = sp(c).edit().putBoolean("select_box", on).apply()
+
     fun autoUpdate(c: Context): Boolean = sp(c).getBoolean("auto_update", true)
     fun setAutoUpdate(c: Context, on: Boolean) = sp(c).edit().putBoolean("auto_update", on).apply()
 }
