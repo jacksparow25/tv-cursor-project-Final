@@ -38,7 +38,10 @@ class SettingsActivity : Activity() {
 
     private fun showBoxApps() {
         val n = Prefs.boxApps(this).size
-        boxAppsInfo.text = if (n == 0) "No apps chosen, so the box stays hidden." else "Box shows in $n chosen app(s)."
+        boxAppsInfo.text = if (Prefs.boxScope(this) == 1) "Box shows in all apps."
+        else if (Prefs.boxScope(this) == 2) "Box shows in phone apps, not in Android TV apps."
+        else if (Prefs.boxScope(this) == 3) "Box shows in Android TV apps."
+        else if (n == 0) "No apps chosen, so the box stays hidden." else "Box shows in $n chosen app(s)."
     }
 
     /** Ticks for every app with a phone, TV or home screen icon. */
@@ -77,14 +80,28 @@ class SettingsActivity : Activity() {
 
         // ----- cursor speed -----
         val boxCard = Ui.card(this)
-        boxCard.addView(Ui.label(this, "Selection box", 18f, Ui.TEXT, true))
-        boxCard.addView(
-            Ui.toggle(
-                this, "Show selection box",
-                "When the cursor is hidden, outlines what the remote has selected.", Prefs.selectBox(this)
-            ) { on -> Prefs.setSelectBox(this, on) },
-            Ui.lp(this, 10)
-        )
+        boxCard.addView(Ui.label(this, "Focus box", 18f, Ui.TEXT, true))
+        boxCard.addView(Ui.label(this, "Turn it on or off on the main screen.", 13f, Ui.SUB))
+        boxCard.addView(Ui.label(this, "Show in", 13f, Ui.SUB), Ui.lp(this, 12))
+        // shown as All, Phone, TV, Specific; saved numbers stay the same
+        val order = listOf(1, 2, 3, 0)
+        val scopeChips = Ui.Chips(
+            this, order.map { Prefs.boxScopeNames[it] }, order.indexOf(Prefs.boxScope(this)), 12f
+        ) { i ->
+            Prefs.setBoxScope(this, order[i])
+            showBoxApps()
+        }
+        boxCard.addView(scopeChips.row, Ui.lp(this, 6))
+        boxCard.addView(Ui.label(this, "Shape", 13f, Ui.SUB), Ui.lp(this, 12))
+        val shapeChips = Ui.Chips(this, Prefs.boxShapeNames, Prefs.boxShape(this)) { i ->
+            Prefs.setBoxShape(this, i)
+        }
+        boxCard.addView(shapeChips.row, Ui.lp(this, 6))
+        boxCard.addView(Ui.label(this, "Box color", 13f, Ui.SUB), Ui.lp(this, 12))
+        val boxColorChips = Ui.Chips(this, Prefs.colorNames, Prefs.boxColorIndex(this), 12f) { i ->
+            Prefs.setBoxColorIndex(this, i)
+        }
+        boxCard.addView(boxColorChips.row, Ui.lp(this, 6))
         boxAppsInfo = Ui.label(this, "", 13f, Ui.SUB)
         boxCard.addView(boxAppsInfo, Ui.lp(this, 12))
         boxCard.addView(Ui.button(this, "Choose apps", false) { chooseBoxApps() }, Ui.lp(this, 8))

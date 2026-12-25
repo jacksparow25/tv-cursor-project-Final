@@ -85,6 +85,20 @@ object Prefs {
     fun boxApps(c: Context): Set<String> = sp(c).getStringSet("box_apps", null)?.toSet() ?: emptySet()
     fun setBoxApps(c: Context, apps: Set<String>) = sp(c).edit().putStringSet("box_apps", apps).apply()
 
+    // where the box shows: 0 chosen apps, 1 all apps, 2 phone apps (no TV version), 3 Android TV apps
+    val boxScopeNames = listOf("Specific apps", "All apps", "Phone apps", "Android TV apps")
+    fun boxScope(c: Context): Int = sp(c).getInt("box_scope", 2).coerceIn(0, boxScopeNames.size - 1)
+    fun setBoxScope(c: Context, i: Int) = sp(c).edit().putInt("box_scope", i).apply()
+
+    // box shape: 0 auto, 1 rectangle, 2 circle
+    val boxShapeNames = listOf("Auto", "Rectangle", "Circle")
+    fun boxShape(c: Context): Int = sp(c).getInt("box_shape", 0).coerceIn(0, boxShapeNames.size - 1)
+    fun setBoxShape(c: Context, i: Int) = sp(c).edit().putInt("box_shape", i).apply()
+
+    // box colour, same list as the cursor; default Cyan
+    fun boxColorIndex(c: Context): Int = sp(c).getInt("box_color", 3).coerceIn(0, colors.size - 1)
+    fun setBoxColorIndex(c: Context, i: Int) = sp(c).edit().putInt("box_color", i).apply()
+
     fun autoUpdate(c: Context): Boolean = sp(c).getBoolean("auto_update", true)
     fun setAutoUpdate(c: Context, on: Boolean) = sp(c).edit().putBoolean("auto_update", on).apply()
 }

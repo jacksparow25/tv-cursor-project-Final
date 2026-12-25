@@ -21,10 +21,29 @@ class HighlightView(context: Context) : View(context) {
         strokeWidth = 5f * density
     }
 
+    var circle = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var color = Color.rgb(0, 229, 255)
+        set(value) {
+            field = value
+            stroke.color = value
+            fill.color = Color.argb(35, Color.red(value), Color.green(value), Color.blue(value))
+            invalidate()
+        }
+
     override fun onDraw(canvas: Canvas) {
         val inset = stroke.strokeWidth / 2f
         val r = RectF(inset, inset, width - inset, height - inset)
-        canvas.drawRoundRect(r, 8f * density, 8f * density, fill)
-        canvas.drawRoundRect(r, 8f * density, 8f * density, stroke)
+        if (circle) {
+            canvas.drawOval(r, fill)
+            canvas.drawOval(r, stroke)
+        } else {
+            canvas.drawRoundRect(r, 8f * density, 8f * density, fill)
+            canvas.drawRoundRect(r, 8f * density, 8f * density, stroke)
+        }
     }
 }

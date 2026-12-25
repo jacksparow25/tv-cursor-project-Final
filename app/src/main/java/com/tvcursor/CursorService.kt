@@ -489,7 +489,7 @@ class CursorService : AccessibilityService() {
         requestBox()
     }
 
-    // ---------- selection box ----------
+    // ---------- focus box ----------
 
     // Not restarted while one is waiting, so the box keeps following a moving cursor.
     private fun requestBox() {
@@ -505,19 +505,68 @@ class CursorService : AccessibilityService() {
             return
         }
         val root = rootInActiveWindow
-        if (root?.packageName?.toString() !in Prefs.boxApps(this)) {
+        if (!boxAllowed(root?.packageName?.toString())) {
             hideBox()
             return
         }
-        val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        updateScreenSize()
+        var node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: selectedNode?.takeIf { it.refresh() }
+        // a whole page or list can hold the focus: look for the real item inside it
+        if (node != null && tooBig(node)) {
+            node = focusedInside(node) ?: selectedNode?.takeIf { it.refresh() && !tooBig(it) }
+        }
         val r = Rect()
         if (node != null && node.isVisibleToUser) node.getBoundsInScreen(r)
-        updateScreenSize()
-        // a box around nearly the whole screen says nothing about what is selected
-        val whole = r.width() > screenW * 0.9f && r.height() > screenH * 0.8f
-        if (r.isEmpty || whole) hideBox() else showBox(r)
+        if (r.isEmpty) hideBox() else showBox(r)
     }
+
+    private fun boxAllowed(pkg: String?): Boolean {
+        if (pkg == null) return false
+        return when (Prefs.boxScope(this)) {
+            1 -> true
+            // phone app: opens from a phone icon but has no Android TV icon
+            2 -> packageManager.getLeanbackLaunchIntentForPackage(pkg) == null &&
+                packageManager.getLaunchIntentForPackage(pkg) != null
+            3 -> packageManager.getLeanbackLaunchIntentForPackage(pkg) != null
+            else -> pkg in Prefs.boxApps(this)
+        }
+    }
+
+    private fun tooBig(n: AccessibilityNodeInfo): Boolean {
+        val r = Rect()
+        n.getBoundsInScreen(r)
+        val wide = r.width() > screenW * 0.9f && r.height() > screenH * 0.35f
+        return wide || r.width().toFloat() * r.height() > screenW.toFloat() * screenH * 0.45f
+    }
+
+    /** Smallest focused or selected item inside a large container. */
+    private fun focusedInside(top: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = Long.MAX_VALUE
+        val stack = ArrayList<AccessibilityNodeInfo>()
+        stack.add(top)
+        val r = Rect()
+        var seen = 0
+        while (stack.isNotEmpty() && seen < 600) {
+            val n = stack.removeAt(stack.size - 1)
+            seen++
+            if (n !== top && (n.isFocused || n.isAccessibilityFocused || n.isSelected) &&
+                n.isVisibleToUser && !tooBig(n)
+            ) {
+                n.getBoundsInScreen(r)
+                val area = r.width().toLong() * r.height().toLong()
+                if (area > 0 && area < bestArea) {
+                    best = n
+                    bestArea = area
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
+        return best
+    }
+
+    private fun tooWide(ratio: Float): Boolean = ratio > 1.6f || ratio < 0.6f
 
     private fun showBox(r: Rect) {
         val pad = (4 * density).toInt()
@@ -533,10 +582,22 @@ class CursorService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).also { it.gravity = Gravity.TOP or Gravity.START }
-        p.x = r.left - pad
-        p.y = r.top - pad
-        p.width = r.width() + 2 * pad
-        p.height = r.height() + 2 * pad
+        // auto: small square items (round app icons) get a circle
+        val ratio = r.width().toFloat() / r.height()
+        val circle = when (Prefs.boxShape(this)) {
+            1 -> false
+            2 -> !tooWide(ratio)
+            else -> ratio in 0.85f..1.18f && r.height() < screenH * 0.25f
+        }
+        view.circle = circle
+        view.color = Prefs.colors[Prefs.boxColorIndex(this)]
+        val side = maxOf(r.width(), r.height())
+        val w = if (circle) side else r.width()
+        val h = if (circle) side else r.height()
+        p.x = r.centerX() - w / 2 - pad
+        p.y = r.centerY() - h / 2 - pad
+        p.width = w + 2 * pad
+        p.height = h + 2 * pad
         if (old == null) {
             wm.addView(view, p)
             boxView = view

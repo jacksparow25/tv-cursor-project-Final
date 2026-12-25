@@ -42,6 +42,15 @@ class MainActivity : Activity() {
         updCard.visibility = View.GONE
         root.addView(updCard, Ui.lp(this, 16))
 
+        val boxCard = Ui.card(this)
+        boxCard.addView(
+            Ui.toggle(
+                this, "Focus box",
+                "When the cursor is hidden, outlines what the remote has selected.", Prefs.selectBox(this)
+            ) { on -> Prefs.setSelectBox(this, on) }
+        )
+        root.addView(boxCard, Ui.lp(this, 16))
+
         val setup = Ui.card(this)
         status = Ui.label(this, "", 18f, Ui.TEXT, true)
         setup.addView(status)
