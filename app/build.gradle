@@ -1,22 +1,45 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
-def sid = project.findProperty('stubId') ?: 'com.tvshortcuts.s.zzzzzzzzzzzzzzzzzzzzzz'
-def slabel = project.findProperty('stubLabel') ?: 'TVSLABELPLACEHOLDER_________________________________________'
-def starget = project.findProperty('stubTarget') ?: 'TVSTARGETPLACEHOLDER________________________________________________________________________________'
-
 android {
-    namespace 'com.tvshortcuts.stub'
+    namespace 'com.tvcursor'
     compileSdk 34
+
     defaultConfig {
-        applicationId sid
-        minSdk 21
-        targetSdk 29
-        versionCode 1
-        versionName '1.0'
-        manifestPlaceholders = [stubLabel: slabel, stubTarget: starget]
+        applicationId 'com.tvcursor'
+        minSdk 24
+        targetSdk 34
+        versionCode 18
+        versionName '3.6'
+        // filled in by the GitHub Actions build; used by the in-app updater
+        buildConfigField 'String', 'UPDATE_REPO', '"' + (System.getenv('GITHUB_REPOSITORY') ?: '') + '"'
+        buildConfigField 'int', 'BUILD_NUM', (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
     }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Fixed signing key: new versions install over the old one and keep settings.
+    def keystoreFile = file('tvcursor.keystore')
+    if (keystoreFile.exists()) {
+        signingConfigs {
+            tvcursor {
+                storeFile keystoreFile
+                storePassword 'android'
+                keyAlias 'tvcursor'
+                keyPassword 'android'
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.tvcursor
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
@@ -26,8 +49,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    lint {
-        checkReleaseBuilds false
-        abortOnError false
+    kotlinOptions {
+        jvmTarget = '17'
     }
 }

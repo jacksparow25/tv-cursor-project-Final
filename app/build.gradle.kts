@@ -11,8 +11,8 @@ android {
         applicationId = "com.tvcursor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "3.5"
+        versionCode = 18
+        versionName = "3.6"
         // filled in by the GitHub Actions build; used by the in-app updater
         buildConfigField("String", "UPDATE_REPO", "\"" + (System.getenv("GITHUB_REPOSITORY") ?: "") + "\"")
         buildConfigField("int", "BUILD_NUM", (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
