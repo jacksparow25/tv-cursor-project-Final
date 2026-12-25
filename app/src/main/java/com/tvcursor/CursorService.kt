@@ -71,6 +71,14 @@ class CursorService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+
+    // The box hides itself after a while; it returns when the focus moves or a key is pressed.
+    private val boxAt = Rect()
+    private var boxExpired = false
+    private val boxHideRunnable = Runnable {
+        boxExpired = true
+        boxView?.visibility = View.INVISIBLE
+    }
     private val hideRunnable = Runnable { deactivate() }
 
     // Fires while OK is still held, so the cursor changes without waiting for the release.
@@ -175,7 +183,10 @@ class CursorService : AccessibilityService() {
             }
             return true
         }
-        if (!active) return false
+        if (!active) {
+            if (down && event.repeatCount == 0) wakeBox()
+            return false
+        }
 
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> { return dpadKey(code, down, event.repeatCount) }
@@ -568,7 +579,16 @@ class CursorService : AccessibilityService() {
 
     private fun tooWide(ratio: Float): Boolean = ratio > 1.6f || ratio < 0.6f
 
+    private fun wakeBox() {
+        boxAt.setEmpty()
+        boxExpired = false
+        requestBox()
+    }
+
     private fun showBox(r: Rect) {
+        val moved = r != boxAt
+        // timed out and the focus has not moved: stay hidden
+        if (!moved && boxExpired) return
         val pad = (4 * density).toInt()
         val old = boxView
         val view = old ?: HighlightView(this)
@@ -606,14 +626,27 @@ class CursorService : AccessibilityService() {
             wm.updateViewLayout(view, p)
         }
         view.visibility = View.VISIBLE
+        if (moved) {
+            boxAt.set(r)
+            boxExpired = false
+            handler.removeCallbacks(boxHideRunnable)
+            val hideAfter = Prefs.hideMs[Prefs.boxHideIndex(this)]
+            if (hideAfter > 0) handler.postDelayed(boxHideRunnable, hideAfter)
+        }
     }
 
     private fun hideBox() {
+        handler.removeCallbacks(boxHideRunnable)
+        boxAt.setEmpty()
+        boxExpired = false
         boxView?.visibility = View.INVISIBLE
     }
 
     private fun removeBox() {
         handler.removeCallbacks(boxRunnable)
+        handler.removeCallbacks(boxHideRunnable)
+        boxAt.setEmpty()
+        boxExpired = false
         boxPending = false
         boxView?.let {
             try {

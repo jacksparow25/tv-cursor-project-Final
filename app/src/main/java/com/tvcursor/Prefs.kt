@@ -90,6 +90,10 @@ object Prefs {
     fun boxScope(c: Context): Int = sp(c).getInt("box_scope", 2).coerceIn(0, boxScopeNames.size - 1)
     fun setBoxScope(c: Context, i: Int) = sp(c).edit().putInt("box_scope", i).apply()
 
+    // when the box hides, same list as the cursor; default 15 sec
+    fun boxHideIndex(c: Context): Int = sp(c).getInt("box_hide_idx", 2).coerceIn(0, hideMs.size - 1)
+    fun setBoxHideIndex(c: Context, i: Int) = sp(c).edit().putInt("box_hide_idx", i).apply()
+
     // box shape: 0 auto, 1 rectangle, 2 circle
     val boxShapeNames = listOf("Auto", "Rectangle", "Circle")
     fun boxShape(c: Context): Int = sp(c).getInt("box_shape", 0).coerceIn(0, boxShapeNames.size - 1)

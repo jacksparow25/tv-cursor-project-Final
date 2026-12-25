@@ -102,6 +102,11 @@ class SettingsActivity : Activity() {
             Prefs.setBoxColorIndex(this, i)
         }
         boxCard.addView(boxColorChips.row, Ui.lp(this, 6))
+        boxCard.addView(Ui.label(this, "Hide box after", 13f, Ui.SUB), Ui.lp(this, 12))
+        val boxHideChips = Ui.Chips(this, Prefs.hideNames, Prefs.boxHideIndex(this)) { i ->
+            Prefs.setBoxHideIndex(this, i)
+        }
+        boxCard.addView(boxHideChips.row, Ui.lp(this, 6))
         boxAppsInfo = Ui.label(this, "", 13f, Ui.SUB)
         boxCard.addView(boxAppsInfo, Ui.lp(this, 12))
         boxCard.addView(Ui.button(this, "Choose apps", false) { chooseBoxApps() }, Ui.lp(this, 8))
