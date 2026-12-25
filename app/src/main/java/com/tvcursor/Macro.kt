@@ -62,6 +62,7 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         }
         if (pkg == lastApp) return
         lastApp = pkg
+        fullOn = ""
         stopPlay()
         if (recPkg.isNotEmpty()) return
         val saved = Prefs.macros(service).optJSONArray(pkg) ?: return
@@ -77,8 +78,37 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         handler.removeCallbacks(playRunnable)
     }
 
+    /** Starts recording in the app on screen, or saves the recording that is running. */
+    fun toggleRecord(): Boolean {
+        val wanted = Prefs.recordPkg(service)
+        if (wanted.isNotEmpty()) {
+            if (wanted != recPkg) {
+                recPkg = wanted
+                recSteps = JSONArray()
+            }
+            saveRecording(false)
+            return false
+        }
+        val pkg = service.rootInActiveWindow?.packageName?.toString()
+        if (pkg == null || pkg == service.packageName || pkg == "com.android.systemui") {
+            toast("Open an app first, then hold to record")
+            return false
+        }
+        stopPlay()
+        Prefs.setRecordPkg(service, pkg)
+        recPkg = pkg
+        recSeen = true
+        recSteps = JSONArray()
+        lastApp = pkg
+        toast("● Recording started. Click your buttons, then hold 3 sec to stop.")
+        return true
+    }
+
     private fun record(event: AccessibilityEvent) {
-        if (recSteps.length() >= 20) return
+        if (recSteps.length() >= 50) {
+            toast("50 steps is the limit. Hold the on/off key to save.")
+            return
+        }
         recSeen = true
         val node = event.source
         var text = node?.let { textOf(it) } ?: ""
@@ -96,17 +126,118 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
             .put("id", id)
             .put("x", if (r.isEmpty) -1.0 else r.exactCenterX() / m.widthPixels.toDouble())
             .put("y", if (r.isEmpty) -1.0 else r.exactCenterY() / m.heightPixels.toDouble())
+        if (Prefs.fullRec(service)) {
+            Prefs.setFullButtons(service, Prefs.fullButtons(service).put(recPkg, step))
+            toast("Full screen button saved")
+            endFullRec()
+            return
+        }
         recSteps.put(step)
         toast("Step " + recSteps.length() + " recorded" + if (text.isEmpty()) "" else ": " + text.trim())
     }
 
-    private fun saveRecording() {
+    private fun endFullRec() {
+        Prefs.setFullRec(service, false)
+        Prefs.setRecordPkg(service, "")
+        recPkg = ""
+    }
+
+    private var fullPkg = ""
+    private var fullOn = ""  // app we put into full screen
+
+    /** Double press: into full screen, or back to normal. */
+    fun toggleFull() {
+        stopFull()
+        fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
+        val step = Prefs.fullButtons(service).optJSONObject(fullPkg)
+        if (step == null) {
+            toast("First set up auto full screen for this app in TV Cursor")
+            return
+        }
+        if (pressFull()) return
+        if (fullOn == fullPkg) {
+            fullOn = ""
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            return
+        }
+        // controls are hidden: tap the button's place to show them, then press it
+        val dm = service.resources.displayMetrics
+        if (step.optDouble("x", -1.0) < 0) return
+        tap((step.optDouble("x") * dm.widthPixels).toFloat(), (step.optDouble("y") * dm.heightPixels).toFloat())
+        fullSince = SystemClock.uptimeMillis() - 6000
+        handler.postDelayed(fullRunnable, 500)
+    }
+    private var fullSince = 0L
+
+    private val fullRunnable = object : Runnable {
+        override fun run() {
+            try {
+                if (!pressFull() && SystemClock.uptimeMillis() - fullSince < 8000) handler.postDelayed(this, 500)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    /** Called when sound from a video or song starts. */
+    fun onPlaybackStarted() {
+        if (Prefs.recordPkg(service).isNotEmpty()) return
+        stopFull()
+        fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
+        if (!Prefs.fullButtons(service).has(fullPkg)) return
+        fullSince = SystemClock.uptimeMillis()
+        handler.postDelayed(fullRunnable, 800)
+    }
+
+    fun stopFull() = handler.removeCallbacks(fullRunnable)
+
+    // Presses only a button found where it was recorded. In full screen it has moved,
+    // so pause and play do not switch full screen off again.
+    private fun pressFull(): Boolean {
+        val root = service.rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != fullPkg) return false
+        val step = Prefs.fullButtons(service).optJSONObject(fullPkg) ?: return true
+        val m = service.resources.displayMetrics
+        val x = step.optDouble("x", -1.0) * m.widthPixels
+        val y = step.optDouble("y", -1.0) * m.heightPixels
+        val max = 0.06 * m.widthPixels
+        val r = Rect()
+        fun near(n: AccessibilityNodeInfo): Boolean {
+            n.getBoundsInScreen(r)
+            return Math.hypot(r.exactCenterX() - x, r.exactCenterY() - y) < max
+        }
+        var node = find(root, step)
+        if (node == null && step.optString("text").isEmpty() && step.optString("id").isEmpty()) {
+            // an icon with no name: a button at the same place
+            val queue = arrayListOf(root)
+            var i = 0
+            while (i < queue.size && i < 1500 && node == null) {
+                val n = queue[i++]
+                if (n.isClickable && n.isVisibleToUser && near(n)) node = n
+                for (k in 0 until n.childCount) n.getChild(k)?.let { queue.add(it) }
+            }
+        }
+        val found = node ?: return false
+        if (!near(found)) return false
+        press(found)
+        fullOn = fullPkg
+        return true
+    }
+
+    private fun saveRecording(openSettings: Boolean = true) {
+        if (Prefs.fullRec(service)) {
+            endFullRec()
+            toast("Full screen setup cancelled")
+            return
+        }
         if (recSteps.length() > 0) {
             Prefs.setMacros(service, Prefs.macros(service).put(recPkg, recSteps))
-            toast("Saved " + recSteps.length() + " steps")
+            toast("■ Recording stopped. Saved " + recSteps.length() + " steps")
+        } else {
+            toast("■ Recording stopped. Nothing recorded, old steps kept")
         }
         Prefs.setRecordPkg(service, "")
         recPkg = ""
+        if (!openSettings) return
         // come back to the settings screen with the new list
         service.startActivity(
             Intent(service, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -215,5 +346,5 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         }
     }
 
-    private fun toast(s: String) = Toast.makeText(service, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = Toast.makeText(service, s, Toast.LENGTH_LONG).show()
 }

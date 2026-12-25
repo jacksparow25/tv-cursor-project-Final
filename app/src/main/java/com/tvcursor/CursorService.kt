@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -82,6 +85,46 @@ class CursorService : AccessibilityService() {
     private val hideRunnable = Runnable { deactivate() }
     private var macro: Macro? = null
 
+    private var videoPlaying = false
+    // lazy: this class does not exist below Android 8
+    private val playbackCallback by lazy { object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val now = configs?.any { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA } == true
+            val started = now && !videoPlaying
+            videoPlaying = now
+            try {
+                if (started) macro?.onPlaybackStarted()
+            } catch (e: Exception) {
+            }
+        }
+    } }
+
+    private fun markRecording() {
+        cursorView?.recording = Prefs.recordPkg(this).isNotEmpty()
+    }
+
+    // while a video plays, a double press of the on/off key switches full screen
+    private var tapPending = false
+    private val singleTapRunnable = Runnable {
+        tapPending = false
+        try {
+            if (active) deactivate() else activate()
+        } catch (e: Exception) {
+        }
+    }
+
+    // holding the on/off key starts or saves a recording
+    private var recHeld = false
+    private val recHoldRunnable = Runnable {
+        recHeld = true
+        try {
+            // you record with the cursor, so switch it on when recording starts
+            if (macro?.toggleRecord() == true && !active) activate()
+            markRecording()
+        } catch (e: Exception) {
+        }
+    }
+
     // Fires while OK is still held, so the cursor changes without waiting for the release.
     private val holdRunnable = Runnable {
         if (active && centerPressed && !centerHandled) holdOk()
@@ -138,12 +181,16 @@ class CursorService : AccessibilityService() {
         density = resources.displayMetrics.density
         sizePx = (36 * density).toInt()
         macro = Macro(this) { x, y -> tap(x, y, 60) }
+        if (Build.VERSION.SDK_INT >= 26) {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).registerAudioPlaybackCallback(playbackCallback, handler)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         try {
             macro?.onEvent(event)
+            markRecording()
         } catch (e: Exception) {
         }
         // a click changes nothing for the box
@@ -159,7 +206,13 @@ class CursorService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        handler.removeCallbacks(recHoldRunnable)
         macro?.stopPlay()
+        macro?.stopFull()
+        handler.removeCallbacks(singleTapRunnable)
+        if (Build.VERSION.SDK_INT >= 26) {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioPlaybackCallback(playbackCallback)
+        }
         deactivate()
         removeBox()
         return super.onUnbind(intent)
@@ -189,8 +242,24 @@ class CursorService : AccessibilityService() {
         if (down) macro?.stopPlay()
 
         if (code == Prefs.toggleKey(this)) {
-            if (!down) {
-                if (active) deactivate() else activate()
+            if (down) {
+                if (event.repeatCount == 0) {
+                    recHeld = false
+                    handler.removeCallbacks(singleTapRunnable)
+                    handler.postDelayed(recHoldRunnable, 3000)
+                }
+            } else {
+                handler.removeCallbacks(recHoldRunnable)
+                if (!recHeld) {
+                    if (tapPending) {
+                        tapPending = false
+                        macro?.toggleFull()
+                    } else if ((getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive) {
+                        tapPending = true
+                        handler.postDelayed(singleTapRunnable, 400)
+                    } else if (active) deactivate() else activate()
+                } else tapPending = false
+                recHeld = false
             }
             return true
         }
@@ -482,6 +551,7 @@ class CursorService : AccessibilityService() {
                 return
             }
         }
+        markRecording()
         touchCursor()
         hideBox()
     }

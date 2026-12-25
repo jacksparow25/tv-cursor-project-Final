@@ -59,6 +59,16 @@ class CursorView(
             invalidate()
         }
 
+    // red while auto steps are being recorded
+    var recording = false
+        set(value) {
+            if (field == value) return
+            field = value
+            fill.color = if (value) Color.RED else color
+            stroke.color = if (value || dark) Color.WHITE else Color.BLACK
+            invalidate()
+        }
+
     // Round badge with four arrows, in the user's cursor colour.
     private fun drawScroll(canvas: Canvas, s: Float) {
         val c = s * 0.5f

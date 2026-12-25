@@ -60,10 +60,12 @@ class SettingsActivity : Activity() {
                 list.getJSONObject(it).optString("text").ifEmpty { "icon" }
             }
         }.toList()
-        stepsInfo.text = if (lines.isEmpty()) "Nothing recorded yet." else lines.joinToString("\n")
+        val full = Prefs.fullButtons(this).keys().asSequence().map { appName(it) + ": auto full screen" }.toList()
+        val both = lines + full
+        stepsInfo.text = if (both.isEmpty()) "Nothing recorded yet." else both.joinToString("\n")
     }
 
-    private fun recordSteps() {
+    private fun recordSteps(fullScreen: Boolean = false) {
         val apps = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)
             .flatMap { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
             .map { it.activityInfo.packageName }
@@ -72,16 +74,35 @@ class SettingsActivity : Activity() {
             .map { it to appName(it) }
             .sortedBy { it.second.lowercase(Locale.getDefault()) }
         AlertDialog.Builder(this)
-            .setTitle("Record steps for")
+            .setTitle(if (fullScreen) "Auto full screen for" else "Record steps for")
             .setItems(Array<CharSequence>(apps.size) { apps[it].second }) { _, i ->
                 val pkg = apps[i].first
                 val open = packageManager.getLeanbackLaunchIntentForPackage(pkg)
                     ?: packageManager.getLaunchIntentForPackage(pkg)
                 if (open != null) {
+                    Prefs.setFullRec(this, fullScreen)
                     Prefs.setRecordPkg(this, pkg)
+                    if (fullScreen) android.widget.Toast.makeText(
+                        this, "Play a video, then click its full screen button once", android.widget.Toast.LENGTH_LONG
+                    ).show()
                     // start the app fresh, the same way it looks when you open it
                     startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun removeFull() {
+        val all = Prefs.fullButtons(this)
+        val pkgs = all.keys().asSequence().toList()
+        if (pkgs.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle("Turn off auto full screen for")
+            .setItems(Array<CharSequence>(pkgs.size) { appName(pkgs[it]) }) { _, i ->
+                all.remove(pkgs[i])
+                Prefs.setFullButtons(this, all)
+                showSteps()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -182,7 +203,9 @@ class SettingsActivity : Activity() {
             Ui.label(
                 this,
                 "Record: pick an app, press the items in order, then open TV Cursor again to save. " +
-                    "They are pressed for you each time that app opens. Any remote key stops them.",
+                    "They are pressed for you each time that app opens. Any remote key stops them.\n" +
+                    "Or, inside any app, hold the cursor on/off key for 3 seconds to start, and again to stop.\n" +
+                    "While a video plays, press that key twice for full screen, and twice again to go back.",
                 13f, Ui.SUB
             )
         )
@@ -190,6 +213,8 @@ class SettingsActivity : Activity() {
         stepsCard.addView(stepsInfo, Ui.lp(this, 12))
         stepsCard.addView(Ui.button(this, "Record steps", true) { recordSteps() }, Ui.lp(this, 12))
         stepsCard.addView(Ui.button(this, "Remove steps", false) { removeSteps() }, Ui.lp(this, 8))
+        stepsCard.addView(Ui.button(this, "Set up auto full screen", true) { recordSteps(true) }, Ui.lp(this, 16))
+        stepsCard.addView(Ui.button(this, "Turn off auto full screen", false) { removeFull() }, Ui.lp(this, 8))
         root.addView(stepsCard, Ui.lp(this, 16))
 
         val speedCard = Ui.card(this)

@@ -102,6 +102,18 @@ object Prefs {
     }
     fun setMacros(c: Context, m: org.json.JSONObject) = sp(c).edit().putString("macros", m.toString()).apply()
 
+    // auto full screen: package name -> the recorded button
+    fun fullButtons(c: Context): org.json.JSONObject = try {
+        org.json.JSONObject(sp(c).getString("full_buttons", "{}") ?: "{}")
+    } catch (e: org.json.JSONException) {
+        org.json.JSONObject()
+    }
+    fun setFullButtons(c: Context, m: org.json.JSONObject) = sp(c).edit().putString("full_buttons", m.toString()).apply()
+
+    // true while the next press is saved as the full screen button
+    fun fullRec(c: Context): Boolean = sp(c).getBoolean("full_rec", false)
+    fun setFullRec(c: Context, on: Boolean) = sp(c).edit().putBoolean("full_rec", on).apply()
+
     // the app being recorded, empty when not recording
     fun recordPkg(c: Context): String = sp(c).getString("rec_pkg", "") ?: ""
     fun setRecordPkg(c: Context, pkg: String) = sp(c).edit().putString("rec_pkg", pkg).apply()
