@@ -94,6 +94,18 @@ object Prefs {
     fun boxHideIndex(c: Context): Int = sp(c).getInt("box_hide_idx", 2).coerceIn(0, hideMs.size - 1)
     fun setBoxHideIndex(c: Context, i: Int) = sp(c).edit().putInt("box_hide_idx", i).apply()
 
+    // auto steps: package name -> list of recorded presses
+    fun macros(c: Context): org.json.JSONObject = try {
+        org.json.JSONObject(sp(c).getString("macros", "{}") ?: "{}")
+    } catch (e: org.json.JSONException) {
+        org.json.JSONObject()
+    }
+    fun setMacros(c: Context, m: org.json.JSONObject) = sp(c).edit().putString("macros", m.toString()).apply()
+
+    // the app being recorded, empty when not recording
+    fun recordPkg(c: Context): String = sp(c).getString("rec_pkg", "") ?: ""
+    fun setRecordPkg(c: Context, pkg: String) = sp(c).edit().putString("rec_pkg", pkg).apply()
+
     // box shape: 0 auto, 1 rectangle, 2 circle
     val boxShapeNames = listOf("Auto", "Rectangle", "Circle")
     fun boxShape(c: Context): Int = sp(c).getInt("box_shape", 0).coerceIn(0, boxShapeNames.size - 1)

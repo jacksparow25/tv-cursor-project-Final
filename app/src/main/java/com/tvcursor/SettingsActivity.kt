@@ -44,6 +44,69 @@ class SettingsActivity : Activity() {
         else if (n == 0) "No apps chosen, so the box stays hidden." else "Box shows in $n chosen app(s)."
     }
 
+    private lateinit var stepsInfo: TextView
+
+    private fun appName(pkg: String): String = try {
+        packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+    } catch (e: Exception) {
+        pkg
+    }
+
+    private fun showSteps() {
+        val all = Prefs.macros(this)
+        val lines = all.keys().asSequence().map { pkg ->
+            val list = all.getJSONArray(pkg)
+            appName(pkg) + ": " + (0 until list.length()).joinToString(" → ") {
+                list.getJSONObject(it).optString("text").ifEmpty { "icon" }
+            }
+        }.toList()
+        stepsInfo.text = if (lines.isEmpty()) "Nothing recorded yet." else lines.joinToString("\n")
+    }
+
+    private fun recordSteps() {
+        val apps = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)
+            .flatMap { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filter { it != packageName }
+            .map { it to appName(it) }
+            .sortedBy { it.second.lowercase(Locale.getDefault()) }
+        AlertDialog.Builder(this)
+            .setTitle("Record steps for")
+            .setItems(Array<CharSequence>(apps.size) { apps[it].second }) { _, i ->
+                val pkg = apps[i].first
+                val open = packageManager.getLeanbackLaunchIntentForPackage(pkg)
+                    ?: packageManager.getLaunchIntentForPackage(pkg)
+                if (open != null) {
+                    Prefs.setRecordPkg(this, pkg)
+                    // start the app fresh, the same way it looks when you open it
+                    startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun removeSteps() {
+        val all = Prefs.macros(this)
+        val pkgs = all.keys().asSequence().toList()
+        if (pkgs.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle("Remove steps of")
+            .setItems(Array<CharSequence>(pkgs.size) { appName(pkgs[it]) }) { _, i ->
+                all.remove(pkgs[i])
+                Prefs.setMacros(this, all)
+                showSteps()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showSteps()
+    }
+
     /** Ticks for every app with a phone, TV or home screen icon. */
     private fun chooseBoxApps() {
         val apps = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_HOME)
@@ -112,6 +175,22 @@ class SettingsActivity : Activity() {
         boxCard.addView(Ui.button(this, "Choose apps", false) { chooseBoxApps() }, Ui.lp(this, 8))
         showBoxApps()
         root.addView(boxCard, Ui.lp(this, 18))
+
+        val stepsCard = Ui.card(this)
+        stepsCard.addView(Ui.label(this, "Auto steps", 18f, Ui.TEXT, true))
+        stepsCard.addView(
+            Ui.label(
+                this,
+                "Record: pick an app, press the items in order, then open TV Cursor again to save. " +
+                    "They are pressed for you each time that app opens. Any remote key stops them.",
+                13f, Ui.SUB
+            )
+        )
+        stepsInfo = Ui.label(this, "", 14f, Ui.TEXT)
+        stepsCard.addView(stepsInfo, Ui.lp(this, 12))
+        stepsCard.addView(Ui.button(this, "Record steps", true) { recordSteps() }, Ui.lp(this, 12))
+        stepsCard.addView(Ui.button(this, "Remove steps", false) { removeSteps() }, Ui.lp(this, 8))
+        root.addView(stepsCard, Ui.lp(this, 16))
 
         val speedCard = Ui.card(this)
         speedCard.addView(Ui.label(this, "Cursor speed", 18f, Ui.TEXT, true))

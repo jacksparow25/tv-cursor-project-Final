@@ -80,6 +80,7 @@ class CursorService : AccessibilityService() {
         boxView?.visibility = View.INVISIBLE
     }
     private val hideRunnable = Runnable { deactivate() }
+    private var macro: Macro? = null
 
     // Fires while OK is still held, so the cursor changes without waiting for the release.
     private val holdRunnable = Runnable {
@@ -136,10 +137,17 @@ class CursorService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         density = resources.displayMetrics.density
         sizePx = (36 * density).toInt()
+        macro = Macro(this) { x, y -> tap(x, y, 60) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        try {
+            macro?.onEvent(event)
+        } catch (e: Exception) {
+        }
+        // a click changes nothing for the box
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SELECTED -> selectedNode = event.source
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
@@ -151,6 +159,7 @@ class CursorService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        macro?.stopPlay()
         deactivate()
         removeBox()
         return super.onUnbind(intent)
@@ -176,6 +185,8 @@ class CursorService : AccessibilityService() {
     private fun handleKey(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
+        // any remote key stops the auto steps
+        if (down) macro?.stopPlay()
 
         if (code == Prefs.toggleKey(this)) {
             if (!down) {
