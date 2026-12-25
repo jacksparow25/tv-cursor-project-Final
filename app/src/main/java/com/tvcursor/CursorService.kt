@@ -505,6 +505,10 @@ class CursorService : AccessibilityService() {
             return
         }
         val root = rootInActiveWindow
+        if (root?.packageName?.toString() !in Prefs.boxApps(this)) {
+            hideBox()
+            return
+        }
         val node = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: selectedNode?.takeIf { it.refresh() }
         val r = Rect()

@@ -82,6 +82,9 @@ object Prefs {
     fun selectBox(c: Context): Boolean = sp(c).getBoolean("select_box", false)
     fun setSelectBox(c: Context, on: Boolean) = sp(c).edit().putBoolean("select_box", on).apply()
 
+    fun boxApps(c: Context): Set<String> = sp(c).getStringSet("box_apps", null)?.toSet() ?: emptySet()
+    fun setBoxApps(c: Context, apps: Set<String>) = sp(c).edit().putStringSet("box_apps", apps).apply()
+
     fun autoUpdate(c: Context): Boolean = sp(c).getBoolean("auto_update", true)
     fun setAutoUpdate(c: Context, on: Boolean) = sp(c).edit().putBoolean("auto_update", on).apply()
 }

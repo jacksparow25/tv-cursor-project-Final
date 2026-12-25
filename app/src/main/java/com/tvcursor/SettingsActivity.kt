@@ -1,6 +1,8 @@
 package com.tvcursor
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
@@ -32,6 +34,36 @@ class SettingsActivity : Activity() {
     private var installReady = false
     private var releaseUrl = ""
 
+    private lateinit var boxAppsInfo: TextView
+
+    private fun showBoxApps() {
+        val n = Prefs.boxApps(this).size
+        boxAppsInfo.text = if (n == 0) "No apps chosen, so the box stays hidden." else "Box shows in $n chosen app(s)."
+    }
+
+    /** Ticks for every app with a phone, TV or home screen icon. */
+    private fun chooseBoxApps() {
+        val apps = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_HOME)
+            .flatMap { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
+            .distinctBy { it.activityInfo.packageName }
+            .map { it.activityInfo.packageName to it.activityInfo.applicationInfo.loadLabel(packageManager).toString() }
+            .sortedBy { it.second.lowercase(Locale.getDefault()) }
+        val chosen = HashSet(Prefs.boxApps(this))
+        val names = Array<CharSequence>(apps.size) { apps[it].second }
+        val ticks = BooleanArray(apps.size) { apps[it].first in chosen }
+        AlertDialog.Builder(this)
+            .setTitle("Show the box in")
+            .setMultiChoiceItems(names, ticks) { _, i, on ->
+                if (on) chosen.add(apps[i].first) else chosen.remove(apps[i].first)
+            }
+            .setPositiveButton("Save") { _, _ ->
+                Prefs.setBoxApps(this, chosen)
+                showBoxApps()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updater = Updater(this)
@@ -53,6 +85,10 @@ class SettingsActivity : Activity() {
             ) { on -> Prefs.setSelectBox(this, on) },
             Ui.lp(this, 10)
         )
+        boxAppsInfo = Ui.label(this, "", 13f, Ui.SUB)
+        boxCard.addView(boxAppsInfo, Ui.lp(this, 12))
+        boxCard.addView(Ui.button(this, "Choose apps", false) { chooseBoxApps() }, Ui.lp(this, 8))
+        showBoxApps()
         root.addView(boxCard, Ui.lp(this, 18))
 
         val speedCard = Ui.card(this)
