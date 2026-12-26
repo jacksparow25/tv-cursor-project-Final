@@ -148,18 +148,52 @@ class MainActivity : Activity() {
 
     private fun oneClick() {
         if (!hasSecure()) {
-            fixMsg.text = "One-time setup needed. From a phone or PC with ADB, run these two lines, then press this button again:\n" +
-                "pm grant com.tvcursor android.permission.WRITE_SECURE_SETTINGS\n" +
-                "appops set com.tvcursor ACCESS_RESTRICTED_SETTINGS allow"
+            grantHere()
             return
         }
         if (enableService() && serviceOn()) {
             fixMsg.text = "Service enabled."
         } else {
-            fixMsg.text = "Android refused. Run this ADB line, then try again:\n" +
-                "appops set com.tvcursor ACCESS_RESTRICTED_SETTINGS allow"
+            grantHere()
         }
         refresh()
+    }
+
+    private var granting = false
+
+    private val manualSteps = "Or, from a phone or PC with ADB, run these two lines, then press this button again:\n" +
+        "pm grant com.tvcursor android.permission.WRITE_SECURE_SETTINGS\n" +
+        "appops set com.tvcursor ACCESS_RESTRICTED_SETTINGS allow"
+
+    // Runs the two ADB lines on this device itself, over its own network debugging port.
+    private fun grantHere() {
+        if (granting) return
+        granting = true
+        fixMsg.text = "Connecting to this device. Choose Allow if it asks..."
+        Thread {
+            val adb = Adb(applicationContext)
+            var error = ""
+            try {
+                adb.connect("127.0.0.1", 5555)
+                error = adb.shell("pm grant $packageName android.permission.WRITE_SECURE_SETTINGS 2>&1").trim()
+                // not known on older Android, where it is not needed
+                adb.shell("appops set $packageName ACCESS_RESTRICTED_SETTINGS allow 2>&1")
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            } finally {
+                adb.close()
+            }
+            runOnUiThread {
+                granting = false
+                fixMsg.text = if (hasSecure() && enableService() && serviceOn()) {
+                    "Service enabled."
+                } else {
+                    "Could not activate here: " + error.ifEmpty { "service stayed off" }.take(200) +
+                        "\nTurn on USB or network debugging in Developer options and press again.\n" + manualSteps
+                }
+                refresh()
+            }
+        }.start()
     }
 
     private fun openSettings() {
