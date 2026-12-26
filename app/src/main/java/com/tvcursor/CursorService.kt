@@ -87,6 +87,22 @@ class CursorService : AccessibilityService() {
     private var macro: Macro? = null
 
     private var lastMoveAt = 0L
+    private var picker: TapPicker? = null
+
+    // Android 11+: choose the full screen button on a screenshot. False = use the click way.
+    private fun pickOnScreenshot(): Boolean {
+        if (Build.VERSION.SDK_INT < 30 || Prefs.recordPkg(this).isNotEmpty()) return false
+        val pkg = rootInActiveWindow?.packageName?.toString() ?: return false
+        // already set up: the double press removes it, as before
+        if (pkg == packageName || Prefs.fullButtons(this).has(pkg)) return false
+        macro?.stopPlay()
+        TapPicker.open(this, { fx, fy ->
+            val step = org.json.JSONObject().put("x", fx.toDouble()).put("y", fy.toDouble())
+            Prefs.setFullButtons(this, Prefs.fullButtons(this).put(pkg, step))
+            android.widget.Toast.makeText(this, "Auto full screen saved", android.widget.Toast.LENGTH_LONG).show()
+        }, { picker = null }) { picker = it }
+        return true
+    }
     private var videoPlaying = false
     private var seenVideo: String? = null
 
@@ -323,6 +339,11 @@ class CursorService : AccessibilityService() {
 
     private fun handleKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        // while the screenshot is up, the remote only moves the aim
+        picker?.let {
+            it.key(event)
+            return true
+        }
         if (code == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) afterBack()
         val down = event.action == KeyEvent.ACTION_DOWN
         // any remote key stops the auto steps
@@ -340,10 +361,10 @@ class CursorService : AccessibilityService() {
                 if (!recHeld) {
                     if (tapPending) {
                         tapPending = false
-                        if (macro?.toggleFullSetup() == true && !active) activate()
+                        if (!pickOnScreenshot() && macro?.toggleFullSetup() == true && !active) activate()
                         markRecording()
                     } else if (Prefs.fullOn(this) &&
-                        ((getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive || Prefs.fullRec(this))
+                        (videoOn() || Prefs.fullRec(this))
                     ) {
                         tapPending = true
                         handler.postDelayed(singleTapRunnable, 400)
