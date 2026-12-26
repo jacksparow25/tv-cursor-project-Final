@@ -87,6 +87,17 @@ class CursorService : AccessibilityService() {
     private var macro: Macro? = null
 
     private var videoPlaying = false
+    private var seenVideo: String? = null
+
+    // every clue together; shows a message when a video is first found
+    private fun videoOn(): Boolean {
+        val why = if (mediaOn()) "sound" else PlayerDetect.why(this, rootInActiveWindow)
+        if (why != null && seenVideo == null) {
+            android.widget.Toast.makeText(this, "Video detected: $why", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        seenVideo = why
+        return why != null
+    }
 
     // also true when a video was already playing before the service noticed it
     private fun mediaOn(): Boolean =
@@ -205,6 +216,14 @@ class CursorService : AccessibilityService() {
         if (event == null) return
         try {
             macro?.onEvent(event)
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val name = event.className?.toString() ?: ""
+                // pop-ups and toasts are not pages
+                if (!name.startsWith("android.")) {
+                    PlayerDetect.pagePkg = event.packageName?.toString() ?: ""
+                    PlayerDetect.pageName = name
+                }
+            }
             markRecording()
         } catch (e: Exception) {
         }
@@ -610,7 +629,11 @@ class CursorService : AccessibilityService() {
 
     private fun updateBox() {
         // only in D-pad mode: the cursor itself shows the place while it is on
-        if (!Prefs.selectBox(this) || active || mediaOn()) {
+        if (!Prefs.selectBox(this) || active) {
+            hideBox()
+            return
+        }
+        if (videoOn()) {
             hideBox()
             return
         }
@@ -799,7 +822,7 @@ class CursorService : AccessibilityService() {
         val x = cx
         val y = cy
         // during a video, or while setting up full screen, press exactly under the cursor
-        if (Prefs.fullRec(this) || mediaOn()) {
+        if (Prefs.fullRec(this) || videoOn()) {
             if (Prefs.fullRec(this)) macro?.markFullAt(x, y)
             tap(x, y, 60)
             return

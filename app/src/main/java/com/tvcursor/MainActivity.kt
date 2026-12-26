@@ -153,6 +153,8 @@ class MainActivity : Activity() {
         }
         if (enableService() && serviceOn()) {
             fixMsg.text = "Service enabled."
+            val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+            if (!listeners.contains("$packageName/")) grantHere()
         } else {
             grantHere()
         }
@@ -176,6 +178,8 @@ class MainActivity : Activity() {
             try {
                 adb.connect("127.0.0.1", 5555)
                 error = adb.shell("pm grant $packageName android.permission.WRITE_SECURE_SETTINGS 2>&1").trim()
+                // lets the video detector read media sessions
+                adb.shell("cmd notification allow_listener $packageName/$packageName.MediaListener 2>&1")
                 // not known on older Android, where it is not needed
                 adb.shell("appops set $packageName ACCESS_RESTRICTED_SETTINGS allow 2>&1")
             } catch (e: Exception) {
