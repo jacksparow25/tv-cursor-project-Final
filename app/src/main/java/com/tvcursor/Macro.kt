@@ -184,6 +184,8 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         return true
     }
 
+    private var fullSince = 0L
+
     private val fullRunnable = object : Runnable {
         override fun run() {
             try {
