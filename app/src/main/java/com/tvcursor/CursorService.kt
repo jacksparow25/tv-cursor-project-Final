@@ -96,7 +96,57 @@ class CursorService : AccessibilityService() {
             android.widget.Toast.makeText(this, "Video detected: $why", android.widget.Toast.LENGTH_SHORT).show()
         }
         seenVideo = why
+        startFullOnce(why != null)
         return why != null
+    }
+
+    // full screen starts once per movie; ready again after 3 seconds with no video
+    private var fullArmed = true
+    private var quietSince = 0L
+
+    private fun startFullOnce(video: Boolean) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!video) {
+            if (quietSince == 0L) quietSince = now
+            else if (now - quietSince > 3000) fullArmed = true
+            return
+        }
+        quietSince = 0L
+        if (fullArmed && Prefs.fullOn(this)) {
+            fullArmed = false
+            macro?.onPlaybackStarted()
+        }
+    }
+
+    private var scanPending = false
+    private val scanRunnable: Runnable = Runnable {
+        scanPending = false
+        try {
+            // look once more later, so it gets ready for the next movie
+            if (!videoOn() && !fullArmed) scanSoon(3500)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun scanSoon(delay: Long) {
+        if (scanPending || !Prefs.fullOn(this)) return
+        scanPending = true
+        handler.postDelayed(scanRunnable, delay)
+    }
+
+    // after Back: forget the player page and check again while the old video stops
+    private fun afterBack() {
+        PlayerDetect.pageName = ""
+        macro?.stopFull()
+        for (ms in longArrayOf(700, 1800, 4000, 7500)) {
+            handler.postDelayed({
+                try {
+                    videoOn()
+                    requestBox()
+                } catch (e: Exception) {
+                }
+            }, ms)
+        }
     }
 
     // also true when a video was already playing before the service noticed it
@@ -114,7 +164,7 @@ class CursorService : AccessibilityService() {
             videoPlaying = now
             if (now) hideBox() else requestBox()
             try {
-                if (started) macro?.onPlaybackStarted()
+                if (started) scanSoon(100)
             } catch (e: Exception) {
             }
         }
@@ -216,6 +266,7 @@ class CursorService : AccessibilityService() {
         if (event == null) return
         try {
             macro?.onEvent(event)
+            scanSoon(700)
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 val name = event.className?.toString() ?: ""
                 // pop-ups and toasts are not pages
@@ -271,6 +322,7 @@ class CursorService : AccessibilityService() {
 
     private fun handleKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) afterBack()
         val down = event.action == KeyEvent.ACTION_DOWN
         // any remote key stops the auto steps
         if (down) macro?.stopPlay()
