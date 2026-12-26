@@ -197,6 +197,14 @@ class SettingsActivity : Activity() {
         showBoxApps()
         boxCard.addView(
             Ui.stepper(
+                this, "Delay when arrow is held (higher is slower)",
+                { Prefs.setMoveGap(this, Prefs.moveGap(this) - 50); android.widget.Toast.makeText(this, "Delay when arrow is held (higher is slower): " + Prefs.moveGap(this) + " ms", android.widget.Toast.LENGTH_SHORT).show() },
+                { Prefs.setMoveGap(this, Prefs.moveGap(this) + 50); android.widget.Toast.makeText(this, "Delay when arrow is held (higher is slower): " + Prefs.moveGap(this) + " ms", android.widget.Toast.LENGTH_SHORT).show() }
+            ),
+            Ui.lp(this, 10)
+        )
+        boxCard.addView(
+            Ui.stepper(
                 this, "Box line width",
                 { Prefs.setBoxLine(this, Prefs.boxLine(this) - 1); android.widget.Toast.makeText(this, "Box line: " + Prefs.boxLine(this), android.widget.Toast.LENGTH_SHORT).show() },
                 { Prefs.setBoxLine(this, Prefs.boxLine(this) + 1); android.widget.Toast.makeText(this, "Box line: " + Prefs.boxLine(this), android.widget.Toast.LENGTH_SHORT).show() }
@@ -228,6 +236,14 @@ class SettingsActivity : Activity() {
             Ui.toggle(this, "Auto full screen", "While a video plays, press the key twice to record. Yellow cursor.", Prefs.fullOn(this)) { on ->
                 Prefs.setFullOn(this, on)
             },
+            Ui.lp(this, 10)
+        )
+        stepsCard.addView(
+            Ui.stepper(
+                this, "Gap between auto steps",
+                { Prefs.setStepGap(this, Prefs.stepGap(this) - 1); android.widget.Toast.makeText(this, "Gap between auto steps: " + Prefs.stepGap(this) + " sec", android.widget.Toast.LENGTH_SHORT).show() },
+                { Prefs.setStepGap(this, Prefs.stepGap(this) + 1); android.widget.Toast.makeText(this, "Gap between auto steps: " + Prefs.stepGap(this) + " sec", android.widget.Toast.LENGTH_SHORT).show() }
+            ),
             Ui.lp(this, 10)
         )
         stepsCard.addView(stepsInfo, Ui.lp(this, 12))

@@ -346,7 +346,7 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     private fun next(list: JSONArray) {
         index++
         since = SystemClock.uptimeMillis()
-        if (index >= list.length()) stopPlay() else handler.postDelayed(playRunnable, 1500)
+        if (index >= list.length()) stopPlay() else handler.postDelayed(playRunnable, Prefs.stepGap(service) * 1000L)
     }
 
     // Same text (or same view id when there is no text), nearest to where it was recorded.

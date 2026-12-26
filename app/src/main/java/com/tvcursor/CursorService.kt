@@ -86,6 +86,7 @@ class CursorService : AccessibilityService() {
     private val hideRunnable = Runnable { deactivate() }
     private var macro: Macro? = null
 
+    private var lastMoveAt = 0L
     private var videoPlaying = false
     private var seenVideo: String? = null
 
@@ -354,6 +355,13 @@ class CursorService : AccessibilityService() {
         }
         if (!active) {
             if (down && event.repeatCount == 0) wakeBox()
+            // slow down a held arrow key so the selection box is easy to follow
+            val arrow = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+                code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+            if (arrow && down && Prefs.selectBox(this)) {
+                if (event.repeatCount > 0 && event.eventTime - lastMoveAt < Prefs.moveGap(this)) return true
+                lastMoveAt = event.eventTime
+            }
             return false
         }
 

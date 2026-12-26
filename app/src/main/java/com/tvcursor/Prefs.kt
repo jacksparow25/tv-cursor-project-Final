@@ -107,6 +107,14 @@ object Prefs {
     fun fullOn(c: Context): Boolean = sp(c).getBoolean("full_on", false)
     fun setFullOn(c: Context, on: Boolean) = sp(c).edit().putBoolean("full_on", on).apply()
 
+    // wait between moves while an arrow key is held, in ms (0 = as fast as the remote)
+    fun moveGap(c: Context): Int = sp(c).getInt("move_gap", 200).coerceIn(0, 800)
+    fun setMoveGap(c: Context, v: Int) = sp(c).edit().putInt("move_gap", v.coerceIn(0, 800)).apply()
+
+    // wait after one auto step before the next, in seconds
+    fun stepGap(c: Context): Int = sp(c).getInt("step_gap", 3).coerceIn(1, 15)
+    fun setStepGap(c: Context, v: Int) = sp(c).edit().putInt("step_gap", v.coerceIn(1, 15)).apply()
+
     // thickness of the selection box line, in dp
     fun boxLine(c: Context): Int = sp(c).getInt("box_line", 5).coerceIn(1, 14)
     fun setBoxLine(c: Context, v: Int) = sp(c).edit().putInt("box_line", v.coerceIn(1, 14)).apply()
