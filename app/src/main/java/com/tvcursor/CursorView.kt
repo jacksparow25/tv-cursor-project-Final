@@ -92,7 +92,7 @@ class CursorView(
             drawScroll(canvas, s)
             return
         }
-        when (style) {
+        when (if (mark != 0) 4 else style) {
             1 -> {
                 canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.26f, fill)
                 canvas.drawCircle(s * 0.5f, s * 0.5f, s * 0.26f, stroke)

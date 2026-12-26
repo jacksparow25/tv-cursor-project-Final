@@ -93,6 +93,7 @@ class CursorService : AccessibilityService() {
             val now = configs?.any { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA } == true
             val started = now && !videoPlaying
             videoPlaying = now
+            if (now) hideBox() else requestBox()
             try {
                 if (started) macro?.onPlaybackStarted()
             } catch (e: Exception) {
@@ -100,12 +101,13 @@ class CursorService : AccessibilityService() {
         }
     } }
 
-    private fun markRecording() {
+    fun markRecording() {
         cursorView?.mark = when {
-            Prefs.recordPkg(this).isEmpty() -> 0
-            Prefs.fullRec(this) -> Color.YELLOW
-            else -> Color.RED
+            Prefs.fullRec(this) || macro?.fullRunning == true -> Color.YELLOW
+            Prefs.recordPkg(this).isNotEmpty() || macro?.stepsRunning == true -> Color.RED
+            else -> 0
         }
+        place()
     }
 
     // while a video plays, a double press of the on/off key sets up auto full screen
@@ -600,7 +602,7 @@ class CursorService : AccessibilityService() {
 
     private fun updateBox() {
         // only in D-pad mode: the cursor itself shows the place while it is on
-        if (!Prefs.selectBox(this) || active) {
+        if (!Prefs.selectBox(this) || active || videoPlaying) {
             hideBox()
             return
         }
@@ -753,8 +755,10 @@ class CursorService : AccessibilityService() {
         val v = cursorView ?: return
         val p = lp ?: return
         if (!added) return
-        val nx = (cx - sizePx * hotX).toInt()
-        val ny = (cy - sizePx * hotY).toInt()
+        // the hand shown while recording or running has its own fingertip
+        val hand = (cursorView?.mark ?: 0) != 0
+        val nx = (cx - sizePx * (if (hand) CursorView.hotX(4) else hotX)).toInt()
+        val ny = (cy - sizePx * (if (hand) CursorView.hotY(4) else hotY)).toInt()
         if (nx == p.x && ny == p.y) return
         p.x = nx
         p.y = ny
@@ -786,6 +790,12 @@ class CursorService : AccessibilityService() {
         touchCursor()
         val x = cx
         val y = cy
+        // during a video, or while setting up full screen, press exactly under the cursor
+        if (Prefs.fullRec(this) || videoPlaying) {
+            if (Prefs.fullRec(this)) macro?.markFullAt(x, y)
+            tap(x, y, 60)
+            return
+        }
         when (Prefs.clickMode(this)) {
             Prefs.MODE_GESTURE -> tap(x, y, 60)
             Prefs.MODE_DIRECT -> clickNode(x, y)

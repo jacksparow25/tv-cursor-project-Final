@@ -71,11 +71,13 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         index = 0
         since = SystemClock.uptimeMillis()
         handler.postDelayed(playRunnable, 1500)
+        (service as? CursorService)?.markRecording()
     }
 
     fun stopPlay() {
         steps = null
         handler.removeCallbacks(playRunnable)
+        (service as? CursorService)?.markRecording()
     }
 
     /** Starts recording in the app on screen, or saves the recording that is running. */
@@ -130,16 +132,7 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
             .put("id", id)
             .put("x", if (r.isEmpty) -1.0 else r.exactCenterX() / m.widthPixels.toDouble())
             .put("y", if (r.isEmpty) -1.0 else r.exactCenterY() / m.heightPixels.toDouble())
-        if (Prefs.fullRec(service)) {
-            // a click on the video itself (to show the controls) is not the button
-            val b = Rect()
-            event.source?.getBoundsInScreen(b)
-            if (b.width() > service.resources.displayMetrics.widthPixels / 5) return
-            Prefs.setFullButtons(service, Prefs.fullButtons(service).put(recPkg, step))
-            toast("■ Recording stopped. Auto full screen saved")
-            endFullRec()
-            return
-        }
+        if (Prefs.fullRec(service)) return
         recSteps.put(step)
         toast("Step " + recSteps.length() + " recorded" + if (text.isEmpty()) "" else ": " + text.trim())
     }
@@ -151,12 +144,34 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     }
 
     private var fullPkg = ""
+    private var markX = -1f
+    private var markY = -1f
+
+    fun markFullAt(x: Float, y: Float) {
+        markX = x
+        markY = y
+    }
+
+    // which colour the hand cursor has
+    val fullRunning: Boolean
+        get() = fullActive
+    val stepsRunning: Boolean
+        get() = steps != null && Prefs.stepsOn(service)
+    private var fullActive = false
 
     /** Double press: set up auto full screen here (returns true), or turn it off. */
     fun toggleFullSetup(): Boolean {
         if (Prefs.fullRec(service)) {
+            if (markX >= 0) {
+                val dm = service.resources.displayMetrics
+                val step = JSONObject().put("x", (markX / dm.widthPixels).toDouble())
+                    .put("y", (markY / dm.heightPixels).toDouble())
+                Prefs.setFullButtons(service, Prefs.fullButtons(service).put(recPkg.ifEmpty { Prefs.recordPkg(service) }, step))
+                toast("■ Recording stopped. Auto full screen saved")
+            } else {
+                toast("■ Recording stopped. No button was clicked")
+            }
             endFullRec()
-            toast("■ Recording stopped. Full screen setup cancelled")
             return false
         }
         if (Prefs.recordPkg(service).isNotEmpty()) {
@@ -174,13 +189,14 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
             return false
         }
         stopPlay()
+        markX = -1f
         Prefs.setFullRec(service, true)
         Prefs.setRecordPkg(service, pkg)
         recPkg = pkg
         recSeen = true
         recSteps = JSONArray()
         lastApp = pkg
-        toast("● Full screen recording started. Click the full screen button")
+        toast("● Recording started. Click ⛶, then press the key twice to save")
         return true
     }
 
@@ -189,7 +205,12 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     private val fullRunnable = object : Runnable {
         override fun run() {
             try {
-                if (!pressFull() && SystemClock.uptimeMillis() - fullSince < 8000) handler.postDelayed(this, 500)
+                if (!pressFull() && SystemClock.uptimeMillis() - fullSince < 8000) {
+                    handler.postDelayed(this, 500)
+                } else {
+                    fullActive = false
+                    (service as? CursorService)?.markRecording()
+                }
             } catch (e: Exception) {
             }
         }
@@ -202,10 +223,15 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
         if (!Prefs.fullButtons(service).has(fullPkg)) return
         fullSince = SystemClock.uptimeMillis()
+        fullActive = true
+        (service as? CursorService)?.markRecording()
         handler.postDelayed(fullRunnable, 800)
     }
 
-    fun stopFull() = handler.removeCallbacks(fullRunnable)
+    fun stopFull() {
+        handler.removeCallbacks(fullRunnable)
+        fullActive = false
+    }
 
     // Presses only a button found where it was recorded. In full screen it has moved,
     // so pause and play do not switch full screen off again.
@@ -232,6 +258,14 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
                 if (n.isClickable && n.isVisibleToUser && near(n)) node = n
                 for (k in 0 until n.childCount) n.getChild(k)?.let { queue.add(it) }
             }
+        }
+        // an icon the app does not expose: tap the saved place, twice in case the first only shows the controls
+        if (node == null && step.optString("text").isEmpty() && step.optString("id").isEmpty() &&
+            x >= 0 && SystemClock.uptimeMillis() - fullSince > 2000
+        ) {
+            tap(x.toFloat(), y.toFloat())
+            handler.postDelayed({ tap(x.toFloat(), y.toFloat()) }, 800)
+            return true
         }
         val found = node ?: return false
         if (!near(found)) return false
