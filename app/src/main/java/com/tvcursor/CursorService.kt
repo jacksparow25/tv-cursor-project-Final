@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -100,10 +101,14 @@ class CursorService : AccessibilityService() {
     } }
 
     private fun markRecording() {
-        cursorView?.recording = Prefs.recordPkg(this).isNotEmpty()
+        cursorView?.mark = when {
+            Prefs.recordPkg(this).isEmpty() -> 0
+            Prefs.fullRec(this) -> Color.YELLOW
+            else -> Color.RED
+        }
     }
 
-    // while a video plays, a double press of the on/off key switches full screen
+    // while a video plays, a double press of the on/off key sets up auto full screen
     private var tapPending = false
     private val singleTapRunnable = Runnable {
         tapPending = false
@@ -253,8 +258,11 @@ class CursorService : AccessibilityService() {
                 if (!recHeld) {
                     if (tapPending) {
                         tapPending = false
-                        macro?.toggleFull()
-                    } else if ((getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive) {
+                        if (macro?.toggleFullSetup() == true && !active) activate()
+                        markRecording()
+                    } else if (Prefs.fullOn(this) &&
+                        ((getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive || Prefs.fullRec(this))
+                    ) {
                         tapPending = true
                         handler.postDelayed(singleTapRunnable, 400)
                     } else if (active) deactivate() else activate()
@@ -691,6 +699,7 @@ class CursorService : AccessibilityService() {
             else -> ratio in 0.85f..1.18f && r.height() < screenH * 0.25f
         }
         view.circle = circle
+        view.lineDp = Prefs.boxLine(this)
         view.color = Prefs.colors[Prefs.boxColorIndex(this)]
         val side = maxOf(r.width(), r.height())
         val w = if (circle) side else r.width()

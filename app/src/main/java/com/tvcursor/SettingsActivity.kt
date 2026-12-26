@@ -195,6 +195,14 @@ class SettingsActivity : Activity() {
         boxCard.addView(boxAppsInfo, Ui.lp(this, 12))
         boxCard.addView(Ui.button(this, "Choose apps", false) { chooseBoxApps() }, Ui.lp(this, 8))
         showBoxApps()
+        boxCard.addView(
+            Ui.stepper(
+                this, "Box line width",
+                { Prefs.setBoxLine(this, Prefs.boxLine(this) - 1); android.widget.Toast.makeText(this, "Box line: " + Prefs.boxLine(this), android.widget.Toast.LENGTH_SHORT).show() },
+                { Prefs.setBoxLine(this, Prefs.boxLine(this) + 1); android.widget.Toast.makeText(this, "Box line: " + Prefs.boxLine(this), android.widget.Toast.LENGTH_SHORT).show() }
+            ),
+            Ui.lp(this, 10)
+        )
         root.addView(boxCard, Ui.lp(this, 18))
 
         val stepsCard = Ui.card(this)
@@ -205,15 +213,26 @@ class SettingsActivity : Activity() {
                 "Record: pick an app, press the items in order, then open TV Cursor again to save. " +
                     "They are pressed for you each time that app opens. Any remote key stops them.\n" +
                     "Or, inside any app, hold the cursor on/off key for 3 seconds to start, and again to stop.\n" +
-                    "While a video plays, press that key twice for full screen, and twice again to go back.",
+                    "For auto full screen, turn its switch on below.",
                 13f, Ui.SUB
             )
         )
         stepsInfo = Ui.label(this, "", 14f, Ui.TEXT)
+        stepsCard.addView(
+            Ui.toggle(this, "Auto steps", "Hold the on/off key 3 seconds to record. Red cursor.", Prefs.stepsOn(this)) { on ->
+                Prefs.setStepsOn(this, on)
+            },
+            Ui.lp(this, 12)
+        )
+        stepsCard.addView(
+            Ui.toggle(this, "Auto full screen", "While a video plays, press the key twice to record. Yellow cursor.", Prefs.fullOn(this)) { on ->
+                Prefs.setFullOn(this, on)
+            },
+            Ui.lp(this, 10)
+        )
         stepsCard.addView(stepsInfo, Ui.lp(this, 12))
         stepsCard.addView(Ui.button(this, "Record steps", true) { recordSteps() }, Ui.lp(this, 12))
         stepsCard.addView(Ui.button(this, "Remove steps", false) { removeSteps() }, Ui.lp(this, 8))
-        stepsCard.addView(Ui.button(this, "Set up auto full screen", true) { recordSteps(true) }, Ui.lp(this, 16))
         stepsCard.addView(Ui.button(this, "Turn off auto full screen", false) { removeFull() }, Ui.lp(this, 8))
         root.addView(stepsCard, Ui.lp(this, 16))
 

@@ -102,6 +102,15 @@ object Prefs {
     }
     fun setMacros(c: Context, m: org.json.JSONObject) = sp(c).edit().putString("macros", m.toString()).apply()
 
+    fun stepsOn(c: Context): Boolean = sp(c).getBoolean("steps_on", true)
+    fun setStepsOn(c: Context, on: Boolean) = sp(c).edit().putBoolean("steps_on", on).apply()
+    fun fullOn(c: Context): Boolean = sp(c).getBoolean("full_on", false)
+    fun setFullOn(c: Context, on: Boolean) = sp(c).edit().putBoolean("full_on", on).apply()
+
+    // thickness of the selection box line, in dp
+    fun boxLine(c: Context): Int = sp(c).getInt("box_line", 5).coerceIn(1, 14)
+    fun setBoxLine(c: Context, v: Int) = sp(c).edit().putInt("box_line", v.coerceIn(1, 14)).apply()
+
     // auto full screen: package name -> the recorded button
     fun fullButtons(c: Context): org.json.JSONObject = try {
         org.json.JSONObject(sp(c).getString("full_buttons", "{}") ?: "{}")

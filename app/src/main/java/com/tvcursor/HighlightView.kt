@@ -21,6 +21,13 @@ class HighlightView(context: Context) : View(context) {
         strokeWidth = 5f * density
     }
 
+    var lineDp = 5
+        set(value) {
+            field = value
+            stroke.strokeWidth = value * density
+            invalidate()
+        }
+
     var circle = false
         set(value) {
             field = value

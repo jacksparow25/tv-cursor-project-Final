@@ -62,11 +62,11 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         }
         if (pkg == lastApp) return
         lastApp = pkg
-        fullOn = ""
         stopPlay()
         if (recPkg.isNotEmpty()) return
         val saved = Prefs.macros(service).optJSONArray(pkg) ?: return
         steps = saved
+        if (!Prefs.stepsOn(service)) return
         playPkg = pkg
         index = 0
         since = SystemClock.uptimeMillis()
@@ -90,6 +90,10 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
             return false
         }
         val pkg = service.rootInActiveWindow?.packageName?.toString()
+        if (!Prefs.stepsOn(service)) {
+            toast("Auto steps is off. Turn it on in TV Cursor")
+            return false
+        }
         if (pkg == null || pkg == service.packageName || pkg == "com.android.systemui") {
             toast("Open an app first, then hold to record")
             return false
@@ -127,8 +131,12 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
             .put("x", if (r.isEmpty) -1.0 else r.exactCenterX() / m.widthPixels.toDouble())
             .put("y", if (r.isEmpty) -1.0 else r.exactCenterY() / m.heightPixels.toDouble())
         if (Prefs.fullRec(service)) {
+            // a click on the video itself (to show the controls) is not the button
+            val b = Rect()
+            event.source?.getBoundsInScreen(b)
+            if (b.width() > service.resources.displayMetrics.widthPixels / 5) return
             Prefs.setFullButtons(service, Prefs.fullButtons(service).put(recPkg, step))
-            toast("Full screen button saved")
+            toast("■ Recording stopped. Auto full screen saved")
             endFullRec()
             return
         }
@@ -143,31 +151,38 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     }
 
     private var fullPkg = ""
-    private var fullOn = ""  // app we put into full screen
 
-    /** Double press: into full screen, or back to normal. */
-    fun toggleFull() {
+    /** Double press: set up auto full screen here (returns true), or turn it off. */
+    fun toggleFullSetup(): Boolean {
+        if (Prefs.fullRec(service)) {
+            endFullRec()
+            toast("■ Recording stopped. Full screen setup cancelled")
+            return false
+        }
+        if (Prefs.recordPkg(service).isNotEmpty()) {
+            toast("Stop auto steps first: hold 3 sec")
+            return false
+        }
+        val pkg = service.rootInActiveWindow?.packageName?.toString()
+        if (pkg == null || pkg == service.packageName || pkg == "com.android.systemui") return false
         stopFull()
-        fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
-        val step = Prefs.fullButtons(service).optJSONObject(fullPkg)
-        if (step == null) {
-            toast("First set up auto full screen for this app in TV Cursor")
-            return
+        val all = Prefs.fullButtons(service)
+        if (all.has(pkg)) {
+            all.remove(pkg)
+            Prefs.setFullButtons(service, all)
+            toast("Auto full screen removed for this app")
+            return false
         }
-        if (pressFull()) return
-        if (fullOn == fullPkg) {
-            fullOn = ""
-            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            return
-        }
-        // controls are hidden: tap the button's place to show them, then press it
-        val dm = service.resources.displayMetrics
-        if (step.optDouble("x", -1.0) < 0) return
-        tap((step.optDouble("x") * dm.widthPixels).toFloat(), (step.optDouble("y") * dm.heightPixels).toFloat())
-        fullSince = SystemClock.uptimeMillis() - 6000
-        handler.postDelayed(fullRunnable, 500)
+        stopPlay()
+        Prefs.setFullRec(service, true)
+        Prefs.setRecordPkg(service, pkg)
+        recPkg = pkg
+        recSeen = true
+        recSteps = JSONArray()
+        lastApp = pkg
+        toast("● Full screen recording started. Click the full screen button")
+        return true
     }
-    private var fullSince = 0L
 
     private val fullRunnable = object : Runnable {
         override fun run() {
@@ -180,7 +195,7 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
 
     /** Called when sound from a video or song starts. */
     fun onPlaybackStarted() {
-        if (Prefs.recordPkg(service).isNotEmpty()) return
+        if (!Prefs.fullOn(service) || Prefs.recordPkg(service).isNotEmpty()) return
         stopFull()
         fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
         if (!Prefs.fullButtons(service).has(fullPkg)) return
@@ -219,14 +234,13 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         val found = node ?: return false
         if (!near(found)) return false
         press(found)
-        fullOn = fullPkg
         return true
     }
 
     private fun saveRecording(openSettings: Boolean = true) {
         if (Prefs.fullRec(service)) {
             endFullRec()
-            toast("Full screen setup cancelled")
+            toast("■ Recording stopped. Full screen setup cancelled")
             return
         }
         if (recSteps.length() > 0) {

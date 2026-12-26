@@ -59,13 +59,13 @@ class CursorView(
             invalidate()
         }
 
-    // red while auto steps are being recorded
-    var recording = false
+    // 0 normal, red while recording auto steps, yellow while setting up full screen
+    var mark = 0
         set(value) {
             if (field == value) return
             field = value
-            fill.color = if (value) Color.RED else color
-            stroke.color = if (value || dark) Color.WHITE else Color.BLACK
+            fill.color = if (value != 0) value else color
+            stroke.color = if (value == Color.RED || (value == 0 && dark)) Color.WHITE else Color.BLACK
             invalidate()
         }
 
