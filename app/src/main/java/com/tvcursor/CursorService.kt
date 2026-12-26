@@ -87,10 +87,18 @@ class CursorService : AccessibilityService() {
     private var macro: Macro? = null
 
     private var videoPlaying = false
+
+    // also true when a video was already playing before the service noticed it
+    private fun mediaOn(): Boolean =
+        videoPlaying || (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
     // lazy: this class does not exist below Android 8
     private val playbackCallback by lazy { object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-            val now = configs?.any { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA } == true
+            // many players don't say what they are, so "unknown" counts as video too
+            val now = configs?.any {
+                val u = it.audioAttributes.usage
+                u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_UNKNOWN || u == AudioAttributes.USAGE_GAME
+            } == true
             val started = now && !videoPlaying
             videoPlaying = now
             if (now) hideBox() else requestBox()
@@ -602,7 +610,7 @@ class CursorService : AccessibilityService() {
 
     private fun updateBox() {
         // only in D-pad mode: the cursor itself shows the place while it is on
-        if (!Prefs.selectBox(this) || active || videoPlaying) {
+        if (!Prefs.selectBox(this) || active || mediaOn()) {
             hideBox()
             return
         }
@@ -791,7 +799,7 @@ class CursorService : AccessibilityService() {
         val x = cx
         val y = cy
         // during a video, or while setting up full screen, press exactly under the cursor
-        if (Prefs.fullRec(this) || videoPlaying) {
+        if (Prefs.fullRec(this) || mediaOn()) {
             if (Prefs.fullRec(this)) macro?.markFullAt(x, y)
             tap(x, y, 60)
             return
