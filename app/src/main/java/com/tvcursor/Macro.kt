@@ -217,15 +217,16 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     }
 
     /** Called when sound from a video or song starts. */
-    fun onPlaybackStarted() {
-        if (!Prefs.fullOn(service) || Prefs.recordPkg(service).isNotEmpty()) return
+    fun onPlaybackStarted(): Boolean {
+        if (!Prefs.fullOn(service) || Prefs.recordPkg(service).isNotEmpty()) return false
         stopFull()
-        fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return
-        if (!Prefs.fullButtons(service).has(fullPkg)) return
+        fullPkg = service.rootInActiveWindow?.packageName?.toString() ?: return false
+        if (!Prefs.fullButtons(service).has(fullPkg)) return false
         fullSince = SystemClock.uptimeMillis()
         fullActive = true
         (service as? CursorService)?.markRecording()
-        handler.postDelayed(fullRunnable, 800)
+        handler.postDelayed(fullRunnable, 1500)
+        return true
     }
 
     fun stopFull() {
@@ -242,6 +243,13 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         val m = service.resources.displayMetrics
         val x = step.optDouble("x", -1.0) * m.widthPixels
         val y = step.optDouble("y", -1.0) * m.heightPixels
+        if (step.optString("text").isEmpty() && step.optString("id").isEmpty() && x >= 0) {
+            toast("Full screen: tapping the saved spot")
+            tap(x.toFloat(), y.toFloat())
+            // again in case the first tap only showed the controls
+            handler.postDelayed({ tap(x.toFloat(), y.toFloat()) }, 800)
+            return true
+        }
         val max = 0.06 * m.widthPixels
         val r = Rect()
         fun near(n: AccessibilityNodeInfo): Boolean {
@@ -258,14 +266,6 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
                 if (n.isClickable && n.isVisibleToUser && near(n)) node = n
                 for (k in 0 until n.childCount) n.getChild(k)?.let { queue.add(it) }
             }
-        }
-        // an icon the app does not expose: tap the saved place, twice in case the first only shows the controls
-        if (node == null && step.optString("text").isEmpty() && step.optString("id").isEmpty() &&
-            x >= 0 && SystemClock.uptimeMillis() - fullSince > 2000
-        ) {
-            tap(x.toFloat(), y.toFloat())
-            handler.postDelayed({ tap(x.toFloat(), y.toFloat()) }, 800)
-            return true
         }
         val found = node ?: return false
         if (!near(found)) return false

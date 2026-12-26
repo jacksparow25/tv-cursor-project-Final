@@ -99,7 +99,10 @@ class CursorService : AccessibilityService() {
         TapPicker.open(this, { fx, fy ->
             val step = org.json.JSONObject().put("x", fx.toDouble()).put("y", fy.toDouble())
             Prefs.setFullButtons(this, Prefs.fullButtons(this).put(pkg, step))
-            android.widget.Toast.makeText(this, "Auto full screen saved", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Auto full screen saved. Trying it now", android.widget.Toast.LENGTH_LONG).show()
+            // wait for the frozen picture to go, then press it
+            fullArmed = false
+            handler.postDelayed({ macro?.onPlaybackStarted() }, 500)
         }, { picker = null }) { picker = it }
         return true
     }
@@ -130,8 +133,7 @@ class CursorService : AccessibilityService() {
         }
         quietSince = 0L
         if (fullArmed && Prefs.fullOn(this)) {
-            fullArmed = false
-            macro?.onPlaybackStarted()
+            if (macro?.onPlaybackStarted() == true) fullArmed = false
         }
     }
 
