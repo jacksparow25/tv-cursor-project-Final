@@ -350,6 +350,7 @@ class CursorService : AccessibilityService() {
         val down = event.action == KeyEvent.ACTION_DOWN
         // any remote key stops the auto steps
         if (down) macro?.stopPlay()
+        if (down && code != KeyEvent.KEYCODE_BACK) takeOver()
 
         if (code == Prefs.toggleKey(this)) {
             if (down) {
@@ -374,6 +375,10 @@ class CursorService : AccessibilityService() {
                 } else tapPending = false
                 recHeld = false
             }
+            return true
+        }
+        if (code != 0 && code == Prefs.boxKey(this)) {
+            if (down && event.repeatCount == 0) toggleBox()
             return true
         }
         if (!active) {
@@ -677,6 +682,7 @@ class CursorService : AccessibilityService() {
     }
 
     private fun deactivate() {
+        spotCursor = false
         active = false
         stopMoving()
         passKeys.clear()
@@ -716,7 +722,8 @@ class CursorService : AccessibilityService() {
             hideBox()
             return
         }
-        if (videoOn()) {
+        // stays away during a video and while full screen is being pressed
+        if (videoOn() || macro?.fullRunning == true) {
             hideBox()
             return
         }
@@ -735,6 +742,79 @@ class CursorService : AccessibilityService() {
         val r = Rect()
         if (node != null && node.isVisibleToUser) node.getBoundsInScreen(r)
         if (r.isEmpty) hideBox() else showBox(r)
+    }
+
+    private fun toggleBox() {
+        val on = !Prefs.selectBox(this)
+        Prefs.setSelectBox(this, on)
+        if (on) wakeBox() else hideBox()
+        android.widget.Toast.makeText(this, if (on) "Focus box on" else "Focus box off", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- full screen pointer ----------
+
+    // true while the cursor was brought back by itself and no key was pressed yet
+    private var spotCursor = false
+    private val pointerSteps = ArrayList<Runnable>()
+
+    private fun pointerStep(delay: Long, step: () -> Unit) {
+        val r = Runnable {
+            try {
+                step()
+            } catch (e: Exception) {
+            }
+        }
+        pointerSteps.add(r)
+        handler.postDelayed(r, delay)
+    }
+
+    /** A video started: the box and the cursor both go away. */
+    fun clearForVideo() {
+        hideBox()
+        if (active) deactivate()
+    }
+
+    /** Brings the cursor back exactly on a saved spot (parts of the screen size). */
+    fun cursorToSpot(fx: Float, fy: Float) {
+        if (!active) activate()
+        if (!active) return
+        spotCursor = true
+        // not held inside the edge margin: the button can be near the edge
+        cx = fx * screenW
+        cy = fy * screenH
+        place()
+        // stays long enough to press OK by hand, then leaves
+        handler.removeCallbacks(hideRunnable)
+        handler.postDelayed(hideRunnable, 8000)
+    }
+
+    /** Cursor on the spot, then click it before the player hides its button. */
+    fun pointAndTap(fx: Float, fy: Float) {
+        cursorToSpot(fx, fy)
+        updateScreenSize()
+        val x = fx * screenW
+        val y = fy * screenH
+        pointerStep(200) { tap(x, y, 60) }
+        // again in case the first tap only showed the controls
+        pointerStep(900) { tap(x, y, 60) }
+    }
+
+    /** Cancels waiting clicks; also removes a cursor the user has not touched. */
+    fun hidePointer() {
+        for (r in pointerSteps) handler.removeCallbacks(r)
+        pointerSteps.clear()
+        if (spotCursor) deactivate()
+    }
+
+    // a remote key: the cursor is now the user's, so no more auto clicks
+    private fun takeOver() {
+        if (!spotCursor) return
+        spotCursor = false
+        for (r in pointerSteps) handler.removeCallbacks(r)
+        pointerSteps.clear()
+        macro?.stopFull()
+        touchCursor()
+        markRecording()
     }
 
     private fun boxAllowed(pkg: String?): Boolean {
@@ -841,7 +921,7 @@ class CursorService : AccessibilityService() {
         }
     }
 
-    private fun hideBox() {
+    fun hideBox() {
         handler.removeCallbacks(boxHideRunnable)
         boxAt.setEmpty()
         boxExpired = false

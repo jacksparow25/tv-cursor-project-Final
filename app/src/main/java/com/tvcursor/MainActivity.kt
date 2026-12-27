@@ -42,13 +42,8 @@ class MainActivity : Activity() {
         updCard.visibility = View.GONE
         root.addView(updCard, Ui.lp(this, 16))
 
-        val boxCard = Ui.card(this)
-        boxCard.addView(
-            Ui.toggle(
-                this, "Focus box",
-                "When the cursor is hidden, outlines what the remote has selected.", Prefs.selectBox(this)
-            ) { on -> Prefs.setSelectBox(this, on) }
-        )
+        boxCard = Ui.card(this)
+        fillBoxCard()
         root.addView(boxCard, Ui.lp(this, 16))
 
         val setup = Ui.card(this)
@@ -68,6 +63,7 @@ class MainActivity : Activity() {
             Ui.lp(this, 12)
         )
         keyBtn = Ui.button(this, "", false) {
+            learningBox = false
             learning = true
             refresh()
         }
@@ -115,9 +111,49 @@ class MainActivity : Activity() {
         }
     }
 
+    private lateinit var boxCard: LinearLayout
+    private lateinit var boxKeyBtn: android.widget.Button
+    private var boxShown = false
+    private var learningBox = false
+
+    private fun fillBoxCard() {
+        boxShown = Prefs.selectBox(this)
+        boxCard.removeAllViews()
+        boxCard.addView(
+            Ui.toggle(
+                this, "Focus box",
+                "When the cursor is hidden, outlines what the remote has selected.", boxShown
+            ) { on ->
+                boxShown = on
+                Prefs.setSelectBox(this, on)
+            }
+        )
+        boxKeyBtn = Ui.button(this, "", false) {
+            learning = false
+            learningBox = true
+            refresh()
+        }
+        boxCard.addView(boxKeyBtn, Ui.lp(this, 10))
+    }
+
+    // keeps the switch right when the remote key changes it while this screen is open
+    private val boxWatch = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "select_box" && Prefs.selectBox(this) != boxShown) {
+            fillBoxCard()
+            refresh()
+        }
+    }
+
+    override fun onPause() {
+        getSharedPreferences("tvcursor", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(boxWatch)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         if (hasSecure() && !serviceOn()) enableService()
+        getSharedPreferences("tvcursor", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(boxWatch)
+        if (Prefs.selectBox(this) != boxShown) fillBoxCard()
         refresh()
     }
 
@@ -217,13 +253,21 @@ class MainActivity : Activity() {
         } else {
             "2. Toggle key: $keyName (select to change)"
         }
+        val boxKey = Prefs.boxKey(this)
+        boxKeyBtn.text = when {
+            learningBox -> "Press a remote key now... (Back to remove the key)"
+            boxKey == 0 -> "Box on/off key: none (select to set)"
+            else -> "Box on/off key: " + KeyEvent.keyCodeToString(boxKey).removePrefix("KEYCODE_") + " (select to change)"
+        }
         summary.text = "Speed: " + Prefs.speedLabel(Prefs.speed(this)) +
             "\nClick mode: " + Prefs.modeNames[Prefs.clickMode(this)]
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (learning) {
+        if (learning || learningBox) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (learningBox) Prefs.setBoxKey(this, 0)
+                learningBox = false
                 learning = false
                 refresh()
                 return true
@@ -238,7 +282,12 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Pick a different key", Toast.LENGTH_SHORT).show()
                 return true
             }
-            Prefs.setToggleKey(this, keyCode)
+            if (keyCode == (if (learningBox) Prefs.toggleKey(this) else Prefs.boxKey(this))) {
+                Toast.makeText(this, "That key is already used", Toast.LENGTH_SHORT).show()
+                return true
+            }
+            if (learningBox) Prefs.setBoxKey(this, keyCode) else Prefs.setToggleKey(this, keyCode)
+            learningBox = false
             learning = false
             refresh()
             return true

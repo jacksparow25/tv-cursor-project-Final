@@ -47,6 +47,10 @@ object Prefs {
     fun toggleKey(c: Context): Int = sp(c).getInt("toggle_key", KeyEvent.KEYCODE_INFO)
     fun setToggleKey(c: Context, key: Int) = sp(c).edit().putInt("toggle_key", key).apply()
 
+    // remote key that turns the focus box on or off (0 = none)
+    fun boxKey(c: Context): Int = sp(c).getInt("box_key", 0)
+    fun setBoxKey(c: Context, key: Int) = sp(c).edit().putInt("box_key", key).apply()
+
     fun clickMode(c: Context): Int = sp(c).getInt("click_mode", MODE_SMART)
     fun setClickMode(c: Context, mode: Int) = sp(c).edit().putInt("click_mode", mode).apply()
 

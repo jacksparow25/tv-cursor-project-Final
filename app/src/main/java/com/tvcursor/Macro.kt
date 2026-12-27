@@ -201,6 +201,7 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
     }
 
     private var fullSince = 0L
+    private var spotShown = false
 
     private val fullRunnable = object : Runnable {
         override fun run() {
@@ -224,14 +225,18 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         if (!Prefs.fullButtons(service).has(fullPkg)) return false
         fullSince = SystemClock.uptimeMillis()
         fullActive = true
+        // the focus box and the cursor go away before anything is pressed
+        (service as? CursorService)?.clearForVideo()
+        spotShown = false
         (service as? CursorService)?.markRecording()
-        handler.postDelayed(fullRunnable, 1500)
+        handler.postDelayed(fullRunnable, 300)
         return true
     }
 
     fun stopFull() {
         handler.removeCallbacks(fullRunnable)
         fullActive = false
+        (service as? CursorService)?.hidePointer()
     }
 
     // Presses only a button found where it was recorded. In full screen it has moved,
@@ -245,10 +250,17 @@ class Macro(private val service: AccessibilityService, private val tap: (Float, 
         val y = step.optDouble("y", -1.0) * m.heightPixels
         if (step.optString("text").isEmpty() && step.optString("id").isEmpty() && x >= 0) {
             toast("Full screen: tapping the saved spot")
-            tap(x.toFloat(), y.toFloat())
-            // again in case the first tap only showed the controls
-            handler.postDelayed({ tap(x.toFloat(), y.toFloat()) }, 800)
+            (service as? CursorService)?.pointAndTap(
+                step.optDouble("x").toFloat(), step.optDouble("y").toFloat()
+            )
             return true
+        }
+        // a named button: show the cursor there too, so OK works if the auto press fails
+        if (x >= 0 && !spotShown) {
+            spotShown = true
+            (service as? CursorService)?.cursorToSpot(
+                step.optDouble("x").toFloat(), step.optDouble("y").toFloat()
+            )
         }
         val max = 0.06 * m.widthPixels
         val r = Rect()
